@@ -1,0 +1,144 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useRef, useState } from "react";
+import type { SavedRoom } from "../../types/config";
+
+export type SavedRoomDetails = {
+  uid: number;
+  uname: string;
+  title: string;
+  liveStatus: number;
+  stale?: boolean;
+};
+
+type Details = Record<number, SavedRoomDetails>;
+const MINUTE = 60_000;
+const BATCH_SIZE = 20;
+let lastDetails: Details = {};
+const avatars = new Map<number, { url?: string; expires: number }>();
+const pending = new Map<number, Promise<string | undefined>>();
+
+function loadAvatar(uid: number) {
+  const cached = avatars.get(uid);
+  if (cached && cached.expires > Date.now()) return Promise.resolve(cached.url);
+  const existing = pending.get(uid);
+  if (existing) return existing;
+
+  const request = invoke<string | null>("get_saved_room_avatar", { uid })
+    .catch(() => undefined)
+    .then((result) => {
+      const url = result || cached?.url;
+      if (result !== null) {
+        avatars.set(uid, { url, expires: Date.now() + (result ? 360 : 5) * MINUTE });
+      }
+      return url;
+    })
+    .finally(() => pending.delete(uid));
+  pending.set(uid, request);
+  return request;
+}
+
+function useAvatars(details: Details) {
+  const [urls, setUrls] = useState<Record<number, string>>({});
+  useEffect(() => {
+    const queue = [...new Set(Object.values(details).map((room) => room.uid))];
+    let stopped = false;
+    async function worker() {
+      while (!stopped && !document.hidden && queue.length) {
+        const uid = queue.shift()!;
+        const url = await loadAvatar(uid);
+        if (!stopped && url) {
+          setUrls((prev) => prev[uid] === url ? prev : { ...prev, [uid]: url });
+        }
+      }
+    }
+    void worker();
+    void worker();
+    return () => { stopped = true; };
+  }, [details]);
+  return urls;
+}
+
+export function useSavedRoomDetails(rooms: SavedRoom[]) {
+  const ids = [...new Set(rooms.map((room) => Number(room.roomId))
+    .filter((id) => Number.isSafeInteger(id) && id > 0))].join(",");
+  const [details, setDetails] = useState<Details>(() => lastDetails);
+  const [refreshing, setRefreshing] = useState(false);
+  const [incomplete, setIncomplete] = useState(false);
+  const refresh = useRef<() => void>(() => {});
+  const avatarUrls = useAvatars(details);
+
+  useEffect(() => {
+    setRefreshing(false);
+    setIncomplete(false);
+    if (!ids) {
+      lastDetails = {};
+      setDetails({});
+      return;
+    }
+    const roomIds = ids.split(",").map(Number);
+    const retained = new Set(roomIds.map((id) => lastDetails[id]?.uid));
+    for (const uid of avatars.keys()) {
+      if (!retained.has(uid)) avatars.delete(uid);
+    }
+    let stopped = false;
+    let running = false;
+    let paused = false;
+    let delay = MINUTE;
+    let timer: number;
+
+    async function update() {
+      if (running || stopped || document.hidden) return;
+      window.clearTimeout(timer);
+      running = true;
+      paused = false;
+      setRefreshing(true);
+      const results: Details = {};
+      for (let start = 0; start < roomIds.length; start += BATCH_SIZE) {
+        const batch = await invoke<Details | null>("get_saved_room_details", {
+          roomIds: roomIds.slice(start, start + BATCH_SIZE),
+        }).catch(() => ({}));
+        if (stopped) return;
+        if (batch === null || document.hidden) {
+          paused = true;
+          break;
+        }
+        Object.assign(results, batch);
+      }
+      if (!paused) {
+        const count = Object.keys(results).length;
+        delay = count ? MINUTE : Math.min(delay * 2, 5 * MINUTE);
+        setIncomplete(count < roomIds.length);
+        for (const id of roomIds) {
+          if (!results[id] && lastDetails[id]) {
+            results[id] = { ...lastDetails[id], stale: true };
+          }
+        }
+        lastDetails = results;
+        setDetails(results);
+      }
+      running = false;
+      setRefreshing(false);
+      if (!document.hidden) timer = window.setTimeout(update, delay);
+    }
+
+    function onVisibility() {
+      window.clearTimeout(timer);
+      if (!document.hidden) void update();
+    }
+    function onFocus() {
+      if (paused) void update();
+    }
+    refresh.current = update;
+    timer = window.setTimeout(update, 0);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [ids]);
+
+  return { details, avatarUrls, refreshing, incomplete, refresh: () => refresh.current() };
+}

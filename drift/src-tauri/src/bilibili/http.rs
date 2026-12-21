@@ -9,7 +9,7 @@ use reqwest::header::{ACCEPT, REFERER, USER_AGENT};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::{debug, warn};
 
-const MASTER_INFO_URL: &str = "https://api.live.bilibili.com/live_user/v1/Master/info";
+pub(super) const MASTER_INFO_URL: &str = "https://api.live.bilibili.com/live_user/v1/Master/info";
 
 pub(crate) fn parse_anchor_fan_medal_name(
     body: &[u8],

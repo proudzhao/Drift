@@ -128,11 +128,13 @@ test("filters by room before applying search", async () => {
     />,
   );
 
+  expect(screen.getByText(`最近 ${MESSAGES.length} 条`)).toBeVisible();
   await user.selectOptions(
     screen.getByRole("combobox", { name: "筛选直播间" }),
     "7",
   );
   expect(screen.getByText("另一条弹幕")).toBeVisible();
+  expect(screen.getByText("最近 1 条")).toBeVisible();
   expect(screen.queryByText("今天好可爱")).not.toBeInTheDocument();
 
   await user.type(

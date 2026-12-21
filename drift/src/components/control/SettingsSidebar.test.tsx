@@ -57,14 +57,7 @@ test("uses border-box sizing for the target sidebar width", () => {
     "drift-settings-sidebar",
     "bg-[var(--drift-ui-sidebar)]",
   );
-  expect(screen.getByRole("button", { name: "直播间" })).toHaveClass(
-    "bg-[var(--drift-ui-selected)]",
-  );
-  expect(
-    screen.getByRole("button", { name: "直播间" }).querySelector("span"),
-  ).toHaveClass(
-    "shadow-[0_0_9px_color-mix(in_srgb,var(--drift-ui-signal)_55%,transparent)]",
-  );
+  expect(screen.getByRole("complementary")).toHaveAttribute("data-collapsed", "false");
   expect(sidebarSource).not.toMatch(
     /rgba?\(\s*50(?:\s*,\s*|\s+)199(?:\s*,\s*|\s+)217/i,
   );

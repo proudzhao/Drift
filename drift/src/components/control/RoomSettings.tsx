@@ -1,4 +1,8 @@
+import { useState } from "react";
+import { Archive, BookmarkPlus, CircleHelp, FolderOpen, Hash, Link2, ListChecks, RefreshCw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
+import { useSavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
+import { filterSavedRooms } from "../../hooks/control/useSavedRooms";
 import type { AppConfig, SavedRoom } from "../../types/config";
 import type { RoomSessionSnapshot } from "../../types/roomSession";
 import type { DanmakuRecordingStatus } from "../../types/recording";
@@ -8,7 +12,6 @@ import { SavedRoomGroupControls } from "./SavedRoomGroupControls";
 import { SavedRoomList, type EditingSavedRoom } from "./SavedRoomList";
 import {
   SettingsPage,
-  SettingsRow,
   SettingsSection,
   StatusBanner,
   StatusDot,
@@ -20,14 +23,12 @@ type RoomSettingsProps = {
   config: AppConfig;
   draftRoomId: string;
   editingSavedRoom: EditingSavedRoom | null;
-  filteredSavedRooms: SavedRoom[];
   onConnectDraftRoom: () => void | Promise<void>;
   onConnectSavedRoom: (room: SavedRoom) => void | Promise<void>;
   onConnectSelectedRooms: () => void | Promise<void>;
   onCreateGroup: (name: string) => Promise<boolean>;
   onDeleteGroup: (groupId: string) => Promise<boolean>;
   onDeleteRoom: (roomId: string) => void;
-  onDisconnectAllRooms: () => void | Promise<void>;
   onDisconnectSession: (sessionId: string) => void | Promise<void>;
   onEditRoomChange: (room: EditingSavedRoom) => void;
   onGroupChange: (groupId: string) => void;
@@ -61,14 +62,12 @@ export function RoomSettings({
   config,
   draftRoomId,
   editingSavedRoom,
-  filteredSavedRooms,
   onConnectDraftRoom,
   onConnectSavedRoom,
   onConnectSelectedRooms,
   onCreateGroup,
   onDeleteGroup,
   onDeleteRoom,
-  onDisconnectAllRooms,
   onDisconnectSession,
   onEditRoomChange,
   onGroupChange,
@@ -96,65 +95,62 @@ export function RoomSettings({
   snapshotError,
   temporarySessions,
 }: RoomSettingsProps) {
+  const [selecting, setSelecting] = useState(false);
+  const selectedCount = selectedSavedRoomIds.size;
+  const { details, avatarUrls, refreshing, incomplete, refresh } = useSavedRoomDetails(config.savedRooms);
+  const filteredSavedRooms = filterSavedRooms(
+    config.savedRooms, selectedGroupId, savedRoomSearchQuery, details,
+  );
+
   return (
-    <SettingsPage>
-      <SettingsSection
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
-            <Button
-              disabled={selectedSavedRoomIds.size === 0}
-              onClick={() => void onConnectSelectedRooms()}
+    <SettingsPage className="mist-rooms">
+      <section aria-label="连接" className="grid min-w-0 gap-2">
+        <form
+          className="mist-connect flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draftRoomId.trim()) void onConnectDraftRoom();
+          }}
+        >
+          <div className="mist-room-input flex min-w-0 flex-1 items-center">
+            <Hash aria-hidden="true" size={16} />
+            <Input
+              aria-label="房间号"
+              id="control-room-id"
+              inputMode="numeric"
+              onChange={(event) => onRoomIdChange(event.currentTarget.value)}
+              placeholder="输入房间号"
+              value={draftRoomId}
+            />
+            <IconButton
+              aria-label="如何获取房间号"
+              onClick={() => invoke("open_help_window")}
               size="sm"
-              variant="primary"
+              title="如何获取房间号"
             >
-              连接已选房间
-            </Button>
-            <Button
-              disabled={sessions.length === 0}
-              onClick={() => void onDisconnectAllRooms()}
+              <CircleHelp aria-hidden="true" size={15} />
+            </IconButton>
+            <IconButton
+              aria-label="保存当前直播间"
+              disabled={!draftRoomId.trim()}
+              onClick={onSaveCurrentRoom}
               size="sm"
-              variant="danger"
+              title="保存当前直播间"
             >
-              全部断开
-            </Button>
+              <BookmarkPlus aria-hidden="true" size={16} />
+            </IconButton>
           </div>
-        }
-        description={roomSessionSummary(sessions)}
-        title="连接"
-      >
-        <SettingsRow
-          control={
-            <div className="grid min-w-[360px] grid-cols-[minmax(0,1fr)_28px_112px] gap-2 max-[619px]:min-w-[280px] max-[519px]:min-w-0 max-[519px]:grid-cols-[minmax(0,1fr)_28px]">
-              <Input
-                id="control-room-id"
-                inputMode="numeric"
-                onChange={(event) => onRoomIdChange(event.currentTarget.value)}
-                placeholder="输入房间号"
-                value={draftRoomId}
-              />
-              <IconButton
-                aria-label="如何获取房间号"
-                onClick={() => invoke("open_help_window")}
-                size="sm"
-                title="如何获取房间号"
-                variant="ghost"
-              >
-                ?
-              </IconButton>
-              <Button
-                className="max-[519px]:col-span-2"
-                disabled={!draftRoomId.trim()}
-                onClick={() => void onConnectDraftRoom()}
-              >
-                连接
-              </Button>
-            </div>
-          }
-          htmlFor="control-room-id"
-          label="房间号"
-        />
+          <Button disabled={!draftRoomId.trim()} type="submit" variant="primary">
+            <Link2 aria-hidden="true" size={16} />连接
+          </Button>
+        </form>
+        {sessions.some((session) => session.status !== "connected") ? (
+          <div className="text-xs text-[var(--drift-ui-muted)]">
+            {roomSessionSummary(sessions)}
+          </div>
+        ) : null}
         {snapshotError || commandErrors.draft || commandErrors.all ? (
-          <div className="grid gap-2 border-t border-drift-line p-3">
+          <div className="grid gap-2">
             {snapshotError ? (
               <StatusBanner
                 description={snapshotError}
@@ -178,52 +174,134 @@ export function RoomSettings({
             ) : null}
           </div>
         ) : null}
-      </SettingsSection>
+      </section>
 
-      <SettingsSection
-        actions={
-          <Button onClick={onOpenRecordingDir} size="sm">
-            打开记录目录
-          </Button>
-        }
-        description="按本机日期和真实房间号保存四类直播消息"
-        title="本地记录"
-      >
-        <SettingsRow
-          control={
-            <Toggle
-              aria-label="记录弹幕"
-              checked={recordingStatus.enabled}
-              onCheckedChange={onRecordingEnabledChange}
-            />
+      {temporarySessions.length > 0 ? (
+        <SettingsSection
+          description="未匹配当前常用直播间，只保留到本次运行结束"
+          title="临时连接"
+        >
+          <RoomSessionList
+            commandErrors={commandErrors}
+            onDisconnectSession={onDisconnectSession}
+            onRetrySession={onRetrySession}
+            onSaveRoom={onSaveTemporaryRoom}
+            sessions={temporarySessions}
+          />
+        </SettingsSection>
+      ) : null}
+
+      <section aria-label="常用直播间" className="grid min-w-0">
+        <SavedRoomGroupControls
+          heading={
+            <div className="flex items-baseline gap-2">
+              <h2 className="m-0 text-[15px] font-semibold">常用直播间</h2>
+              <span className="text-xs text-[var(--drift-ui-muted)]">{filteredSavedRooms.length}</span>
+            </div>
           }
-          description="开启状态会持久化，连接直播间后自动开始记录"
-          label="记录弹幕"
+          actions={
+            <div className="flex items-center gap-1">
+              <IconButton
+                aria-label="刷新直播状态"
+                disabled={refreshing || !config.savedRooms.length}
+                onClick={refresh}
+                size="sm"
+                title="刷新直播状态（每分钟自动刷新）"
+              >
+                <RefreshCw aria-hidden="true" className={refreshing ? "motion-safe:animate-spin" : ""} size={15} />
+              </IconButton>
+              <Button
+                aria-pressed={selecting}
+                onClick={() => setSelecting(!selecting)}
+                size="sm"
+                variant="ghost"
+              >
+                <ListChecks aria-hidden="true" size={16} />
+                {selecting ? "完成" : "多选"}
+              </Button>
+            </div>
+          }
+          groups={config.savedRoomGroups}
+          onCreateGroup={onCreateGroup}
+          onDeleteGroup={onDeleteGroup}
+          onRenameGroup={onRenameGroup}
+          onSearchQueryChange={onSearchQueryChange}
+          onSelectedGroupChange={onGroupChange}
+          searchQuery={savedRoomSearchQuery}
+          selectedGroupId={selectedGroupId}
         />
-        <SettingsRow
-          control={
-            <StatusDot
-              label={recordingStatusText(recordingStatus)}
-              tone={recordingStatusTone(recordingStatus)}
-            />
-          }
-          description={
-            recordingStatus.activeFiles.length === 0 ? (
-              "尚未生成记录文件"
-            ) : recordingStatus.activeFiles.length === 1 ? (
-              recordingStatus.activeFiles[0].fileName
-            ) : (
-              <>
-                {recordingStatus.activeFiles.map((file) => (
-                  <span className="block" key={file.roomId}>
-                    {file.fileName}
-                  </span>
-                ))}
-              </>
-            )
-          }
-          label="状态"
+        {selecting || selectedCount > 0 ? (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-drift bg-drift-raised px-3 py-1.5 text-xs">
+            <span>已选 {selectedCount}/5</span>
+            <Button
+              disabled={!selectedCount}
+              onClick={onConnectSelectedRooms}
+              size="sm"
+              variant="primary"
+            >
+              连接已选房间
+            </Button>
+          </div>
+        ) : null}
+        {savedRoomError || selectionError ? (
+          <StatusBanner
+            description={savedRoomError || selectionError}
+            title="常用直播间操作失败"
+            tone="danger"
+          />
+        ) : null}
+        {incomplete ? (
+          <span className="mt-2 text-xs text-[var(--drift-ui-muted)]" role="status">
+            部分直播状态未能更新，将自动重试
+          </span>
+        ) : null}
+        <SavedRoomList
+          avatarUrls={avatarUrls}
+          commandErrors={commandErrors}
+          details={details}
+          editingSavedRoom={editingSavedRoom}
+          groups={config.savedRoomGroups}
+          onConnectRoom={onConnectSavedRoom}
+          onDeleteRoom={onDeleteRoom}
+          onDisconnectSession={onDisconnectSession}
+          onEditRoomChange={onEditRoomChange}
+          onRetrySession={onRetrySession}
+          onRoomSelected={onRoomSelected}
+          onSaveEditedRoom={onSaveEditedRoom}
+          onStartEditRoom={onStartEditRoom}
+          onStopEditRoom={onStopEditRoom}
+          rooms={filteredSavedRooms}
+          selecting={selecting}
+          selectedSavedRoomIds={selectedSavedRoomIds}
+          sessions={sessions}
         />
+      </section>
+
+      <section aria-label="本地记录" className="grid min-w-0 gap-2 rounded-[10px] bg-drift-raised p-3">
+        <div className="flex items-center gap-3">
+          <Archive aria-hidden="true" className="shrink-0 text-[var(--drift-ui-muted)]" size={18} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="font-semibold">本地记录</strong>
+              <StatusDot label={recordingStatusText(recordingStatus)} tone={recordingStatusTone(recordingStatus)} />
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--drift-ui-muted)]">
+              {recordingStatus.activeFiles.length === 0
+                ? "开启后，按日期和房间号自动保存弹幕"
+                : recordingStatus.activeFiles.map((file) => (
+                    <span className="block" key={file.roomId}>{file.fileName}</span>
+                  ))}
+            </div>
+          </div>
+          <IconButton aria-label="打开记录目录" onClick={onOpenRecordingDir} title="打开记录目录">
+            <FolderOpen aria-hidden="true" size={17} />
+          </IconButton>
+          <Toggle
+            aria-label="记录弹幕"
+            checked={recordingStatus.enabled}
+            onCheckedChange={onRecordingEnabledChange}
+          />
+        </div>
         {recordingStatus.state === "error" ? (
           <div className="border-t border-drift-line p-3">
             <StatusBanner
@@ -243,79 +321,35 @@ export function RoomSettings({
             />
           </div>
         ) : null}
-      </SettingsSection>
-
-      <SettingsSection
-        actions={
-          <Button
-            disabled={!draftRoomId.trim()}
-            onClick={onSaveCurrentRoom}
-            size="sm"
-          >
-            保存当前直播间
-          </Button>
-        }
-        description={`${filteredSavedRooms.length} 个 · 已选 ${selectedSavedRoomIds.size}/5`}
-        title="常用直播间"
-      >
-        <div className="grid min-h-0 gap-2 p-3">
-          <SavedRoomGroupControls
-            groups={config.savedRoomGroups}
-            onCreateGroup={onCreateGroup}
-            onDeleteGroup={onDeleteGroup}
-            onRenameGroup={onRenameGroup}
-            onSearchQueryChange={onSearchQueryChange}
-            onSelectedGroupChange={onGroupChange}
-            searchQuery={savedRoomSearchQuery}
-            selectedGroupId={selectedGroupId}
-          />
-          {savedRoomError || selectionError ? (
-            <StatusBanner
-              description={savedRoomError || selectionError}
-              title="常用直播间操作失败"
-              tone="danger"
-            />
-          ) : null}
-          <SavedRoomList
-            commandErrors={commandErrors}
-            editingSavedRoom={editingSavedRoom}
-            groups={config.savedRoomGroups}
-            onConnectRoom={onConnectSavedRoom}
-            onDeleteRoom={onDeleteRoom}
-            onDisconnectSession={onDisconnectSession}
-            onEditRoomChange={onEditRoomChange}
-            onRetrySession={onRetrySession}
-            onRoomSelected={onRoomSelected}
-            onSaveEditedRoom={onSaveEditedRoom}
-            onStartEditRoom={onStartEditRoom}
-            onStopEditRoom={onStopEditRoom}
-            rooms={filteredSavedRooms}
-            selectedSavedRoomIds={selectedSavedRoomIds}
-            sessions={sessions}
-          />
-        </div>
-      </SettingsSection>
-
-      {temporarySessions.length > 0 ? (
-        <SettingsSection
-          description="未匹配当前常用直播间，只保留到本次运行结束"
-          title="临时连接"
-        >
-          <RoomSessionList
-            commandErrors={commandErrors}
-            onDisconnectSession={onDisconnectSession}
-            onRetrySession={onRetrySession}
-            onSaveRoom={onSaveTemporaryRoom}
-            sessions={temporarySessions}
-          />
-        </SettingsSection>
-      ) : null}
+      </section>
     </SettingsPage>
   );
 }
 
+export function RoomConnectionStatus({
+  sessions,
+  onDisconnectAllRooms,
+}: {
+  sessions: RoomSessionSnapshot[];
+  onDisconnectAllRooms?: () => void | Promise<void>;
+}) {
+  if (!sessions.length) return <span>尚未连接直播间</span>;
+  const connected = sessions.filter((session) => session.status === "connected").length;
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className={connected ? "truncate text-[var(--drift-ui-success)]" : "truncate"}>
+        已连接 {connected}/5
+      </span>
+      {onDisconnectAllRooms ? (
+        <Button className="shrink-0" onClick={onDisconnectAllRooms} size="sm" variant="ghost">
+          全部断开
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function roomSessionSummary(sessions: RoomSessionSnapshot[]) {
-  if (sessions.length === 0) return "尚未连接直播间";
   const labels: Array<[RoomSessionSnapshot["status"], string]> = [
     ["connected", "已连接"],
     ["connecting", "连接中"],

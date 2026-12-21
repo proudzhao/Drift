@@ -2,6 +2,7 @@
 
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+@import "./mist-theme.css";
 
 @theme {
   --color-drift-bg: #f4f5f7;
@@ -212,11 +213,11 @@ html[data-drift-theme="light"] {
   border-color: var(--drift-ui-border);
   background: var(--drift-ui-input);
   color: var(--drift-ui-ink);
-  box-shadow: inset 0 1px rgba(0, 0, 0, 0.24);
+  box-shadow: none;
 }
 
 .drift-control-shell .drift-input::placeholder {
-  color: var(--drift-ui-disabled);
+  color: var(--drift-ui-muted);
 }
 
 .drift-control-shell .drift-input:disabled,
@@ -226,8 +227,10 @@ html[data-drift-theme="light"] {
 }
 
 .drift-control-shell .drift-toggle {
-  border-color: var(--drift-ui-border);
-  background: var(--drift-ui-line);
+  width: 36px;
+  height: 20px;
+  border: 1px solid transparent;
+  background: var(--drift-ui-disabled);
 }
 
 .drift-control-shell .drift-toggle[aria-checked="true"] {
@@ -236,10 +239,13 @@ html[data-drift-theme="light"] {
 }
 
 .drift-control-shell .drift-toggle-thumb {
-  background: var(--drift-ui-ink);
+  width: 14px;
+  height: 14px;
+  background: #fff;
 }
 
 .drift-control-shell .drift-toggle[aria-checked="true"] .drift-toggle-thumb {
+  translate: 16px 0;
   background: var(--drift-ui-on-signal);
 }
 
@@ -273,6 +279,10 @@ html[data-drift-theme="light"] {
 }
 
 .drift-send-shell {
+  --drift-ui-send-background: var(--drift-ui-surface);
+  --drift-ui-send-border: var(--drift-ui-border);
+  --drift-ui-glass: color-mix(in srgb, var(--drift-ui-surface) 97%, transparent);
+  border-style: solid;
   color-scheme: inherit;
   border-color: var(--drift-ui-send-border);
   background: var(--drift-ui-send-background);
@@ -288,11 +298,32 @@ html[data-drift-theme="light"] {
     sans-serif;
 }
 
+.drift-send-shell :is(.drift-input, .drift-select, .drift-button) {
+  min-width: 0;
+  border-style: solid;
+  border-radius: 8px;
+  font-weight: 500;
+  line-height: 1.4;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.drift-send-shell .drift-select {
+  background: var(--drift-ui-raised);
+  color: var(--drift-ui-ink);
+  text-overflow: ellipsis;
+  border-color: transparent;
+}
+
+.drift-send-shell .drift-select:focus-visible {
+  border-color: var(--drift-ui-signal);
+}
+
 .drift-send-shell .drift-input {
   border-color: var(--drift-ui-border);
   background: var(--drift-ui-input);
   color: var(--drift-ui-ink);
-  box-shadow: inset 0 1px var(--drift-ui-shadow);
+  box-shadow: none;
 }
 
 .drift-send-shell .drift-input::placeholder {
@@ -323,10 +354,13 @@ html[data-drift-theme="light"] {
 }
 
 .drift-send-shell .drift-button.bg-transparent {
-  border-color: var(--drift-ui-border);
-  background: var(--drift-ui-input);
+  border-color: transparent;
+  background: transparent;
   color: var(--drift-ui-muted);
+  box-shadow: none;
 }
+
+.drift-send-shell .drift-button.bg-transparent:hover { background: var(--drift-ui-hover); }
 
 .drift-send-shell .drift-button:focus-visible,
 .drift-send-shell .drift-input:focus-visible {
@@ -346,6 +380,21 @@ html[data-drift-theme="light"] {
 }
 
 .drift-overlay-workspace {
+  --overlay-drawer-width: 296px;
+  --drift-ui-overlay-control: var(--drift-ui-raised);
+  --drift-ui-overlay-selected: var(--drift-ui-selected);
+  --drift-ui-overlay-auxiliary: var(--drift-ui-muted);
+  --drift-ui-overlay-button-hover: var(--drift-ui-hover);
+  --drift-ui-overlay-control-hover: var(--drift-ui-hover);
+  --drift-ui-overlay-surface: var(--drift-ui-raised);
+  --drift-ui-overlay-divider: var(--drift-ui-line);
+  --drift-ui-overlay-row-hover: var(--drift-ui-hover);
+  --drift-ui-overlay-drag-glass: color-mix(in srgb, var(--drift-ui-surface) 85%, transparent);
+  --drift-ui-overlay-glass: color-mix(in srgb, var(--drift-ui-surface) 94%, transparent);
+  --drift-ui-overlay-drawer: color-mix(in srgb, var(--drift-ui-surface) 97%, transparent);
+  --drift-ui-overlay-rail: var(--drift-ui-sidebar);
+  --drift-ui-overlay-track: var(--drift-ui-line);
+  font-size: 12px;
   color-scheme: inherit;
   color: var(--drift-ui-ink);
   font-family:
@@ -364,9 +413,17 @@ html[data-drift-theme="light"] {
   cursor: move;
 }
 
+.drift-overlay-workspace .overlay-drag-region[data-drawer-open="true"] {
+  padding-right: var(--overlay-drawer-width);
+}
+
 .drift-overlay-workspace .overlay-drag-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
   border: 1px solid var(--drift-ui-border);
-  border-radius: 6px;
+  border-radius: 16px;
   background: var(--drift-ui-overlay-drag-glass);
   padding: 6px 9px;
   color: var(--drift-ui-muted);
@@ -381,13 +438,13 @@ html[data-drift-theme="light"] {
   left: 12px;
   display: flex;
   min-width: 0;
-  height: 32px;
+  height: 36px;
   align-items: center;
   gap: 6px;
   border: 1px solid var(--drift-ui-border);
   border-radius: 9px;
   background: var(--drift-ui-overlay-glass);
-  padding: 0 8px;
+  padding: 0 4px 0 10px;
   box-shadow: 0 10px 30px var(--drift-ui-overlay-dock-shadow);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -396,6 +453,8 @@ html[data-drift-theme="light"] {
 .drift-overlay-workspace .overlay-mock-panel {
   position: absolute;
   bottom: 50px;
+  max-height: calc(100% - 58px);
+  overflow-y: auto;
   left: 12px;
   display: grid;
   width: 225px;
@@ -413,9 +472,10 @@ html[data-drift-theme="light"] {
   position: absolute;
   top: 0;
   right: 0;
-  bottom: 42px;
+  bottom: 48px;
   display: grid;
-  width: 296px;
+  width: var(--overlay-drawer-width);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   overflow: hidden;
   border-left: 1px solid var(--drift-ui-border);
@@ -426,12 +486,36 @@ html[data-drift-theme="light"] {
 }
 
 .drift-overlay-workspace .overlay-history-drawer {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 6px;
+}
+
+.drift-overlay-workspace .overlay-history-drawer > :is(header, .overlay-drawer-scroll) {
+  grid-column: 1 / -1;
+}
+
+.drift-overlay-workspace .overlay-drawer :is(input, select) {
+  min-width: 0;
+  text-overflow: ellipsis;
+  border: 1px solid var(--drift-ui-border);
+  background: var(--drift-ui-overlay-surface);
+  color: var(--drift-ui-ink);
+  font-family: inherit;
+  box-shadow: none;
+}
+
+.drift-overlay-workspace .overlay-drawer input::placeholder {
+  color: var(--drift-ui-muted);
+}
+
+.drift-overlay-workspace .overlay-drawer :is(input, select):focus-visible {
+  border-color: var(--drift-ui-signal);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--drift-ui-signal) 18%, transparent);
 }
 
 .drift-overlay-workspace .overlay-stats-drawer {
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 7px;
 }
 
@@ -627,7 +711,22 @@ html[data-drift-theme="light"] {
   color: var(--drift-ui-on-signal);
 }
 
+@media (max-height: 200px) {
+  .drift-overlay-workspace .overlay-drawer {
+    gap: 3px 6px;
+    padding: 4px 8px;
+  }
+}
+
+.drift-overlay-workspace .overlay-drag-region[data-mock-visible="true"] .overlay-drag-label {
+  display: none;
+}
+
 @media (max-width: 559px) {
+  .drift-overlay-workspace .overlay-drag-region[data-drawer-open="true"] .overlay-drag-label {
+    display: none;
+  }
+
   .drift-overlay-workspace .overlay-mock-panel {
     gap: 4px;
     padding: 6px;

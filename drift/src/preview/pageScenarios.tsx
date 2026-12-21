@@ -6,7 +6,7 @@ import { ControlUpdateNotice } from "../components/control/ControlUpdateNotice";
 import { DiagnosticsSettings } from "../components/control/DiagnosticsSettings";
 import { DisplaySettings } from "../components/control/DisplaySettings";
 import { FilterSettings } from "../components/control/FilterSettings";
-import { RoomSettings } from "../components/control/RoomSettings";
+import { RoomConnectionStatus, RoomSettings } from "../components/control/RoomSettings";
 import type { EditingSavedRoom } from "../components/control/SavedRoomList";
 import type { SettingsTab } from "../components/control/settingsNavigation";
 import {
@@ -223,6 +223,7 @@ function DisplayScenario() {
 type ScenarioShellProps = {
   activeTab: SettingsTab;
   children: ReactNode;
+  status?: ReactNode;
   theme?: UiTheme;
   themeError?: string;
   updateNotice?: ReactNode;
@@ -231,6 +232,7 @@ type ScenarioShellProps = {
 function ScenarioShell({
   activeTab,
   children,
+  status = <span>固定开发场景</span>,
   theme = "dark",
   themeError = "",
   updateNotice,
@@ -247,7 +249,7 @@ function ScenarioShell({
         onCollapsedChange={setCollapsed}
         onTabChange={noop}
         onThemeToggle={noop}
-        status={<span>固定开发场景</span>}
+        status={status}
         theme={theme}
         themeError={themeError}
         updateNotice={updateNotice}
@@ -290,18 +292,6 @@ function RoomScenario({
   const [selectedGroupId, setSelectedGroupId] = useState(
     ALL_SAVED_ROOM_GROUP_ID,
   );
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredRooms = rooms.filter((room) => {
-    const matchesGroup =
-      selectedGroupId === ALL_SAVED_ROOM_GROUP_ID ||
-      room.groupId === selectedGroupId;
-    const matchesSearch =
-      !normalizedQuery ||
-      [room.roomId, room.displayName, room.anchorName]
-        .filter(Boolean)
-        .some((value) => value?.toLowerCase().includes(normalizedQuery));
-    return matchesGroup && matchesSearch;
-  });
 
   function startEditing(room: SavedRoom) {
     setEditingSavedRoom({
@@ -323,7 +313,7 @@ function RoomScenario({
     );
     setEditingSavedRoom(null);
   }
-  const roomSessions =
+  const roomSessions: RoomSessionSnapshot[] =
     sessions ??
     (connected
       ? [
@@ -339,13 +329,17 @@ function RoomScenario({
       : []);
 
   return (
-    <ScenarioShell activeTab="room" theme={theme} themeError={themeError}>
+    <ScenarioShell
+      activeTab="room"
+      status={<RoomConnectionStatus sessions={roomSessions} onDisconnectAllRooms={noop} />}
+      theme={theme}
+      themeError={themeError}
+    >
       <RoomSettings
         commandErrors={{}}
         config={{ ...config, savedRooms: rooms }}
         draftRoomId={draftRoomIdState}
         editingSavedRoom={editingSavedRoom}
-        filteredSavedRooms={filteredRooms}
         onConnectDraftRoom={noop}
         onConnectSavedRoom={noop}
         onConnectSelectedRooms={noop}
@@ -354,7 +348,6 @@ function RoomScenario({
         onDeleteRoom={(roomId) =>
           setRooms((current) => current.filter((room) => room.id !== roomId))
         }
-        onDisconnectAllRooms={noop}
         onDisconnectSession={noop}
         onEditRoomChange={setEditingSavedRoom}
         onGroupChange={setSelectedGroupId}

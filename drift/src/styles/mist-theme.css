@@ -1,0 +1,45 @@
+.drift-control-shell[data-theme="light"],
+html[data-drift-theme="light"] :is(.drift-send-shell, .drift-overlay-workspace) {
+  --drift-ui-workspace: #fff;
+  --drift-ui-sidebar: #f3f7f7;
+  --drift-ui-surface: #fff;
+  --drift-ui-raised: #f6f9f9;
+  --drift-ui-input: #fff;
+  --drift-ui-hover: #eaf3f3;
+  --drift-ui-selected: #ddf0f0;
+  --drift-ui-border: #d6e1e2;
+  --drift-ui-border-strong: #9db3b6;
+  --drift-ui-line: #e3ebec;
+  --drift-ui-ink: #182629;
+  --drift-ui-ink-soft: #485e62;
+  --drift-ui-muted: #5f7377;
+  --drift-ui-subtle: #64777b;
+  --drift-ui-disabled: #94a6a9;
+  --drift-ui-signal: #087f8c;
+  --drift-ui-signal-text: #067581;
+  --drift-ui-on-signal: #fff;
+  --drift-ui-success: #107a58;
+}
+
+.drift-control-shell[data-theme="dark"],
+html[data-drift-theme="dark"] :is(.drift-send-shell, .drift-overlay-workspace) {
+  --drift-ui-workspace: #171d20;
+  --drift-ui-sidebar: #12181b;
+  --drift-ui-surface: #171d20;
+  --drift-ui-raised: #1e2629;
+  --drift-ui-input: #171d20;
+  --drift-ui-hover: #243236;
+  --drift-ui-selected: #1e393d;
+  --drift-ui-border: #354448;
+  --drift-ui-border-strong: #52666a;
+  --drift-ui-line: #2a3539;
+  --drift-ui-ink: #eef5f5;
+  --drift-ui-ink-soft: #bfd0d1;
+  --drift-ui-muted: #99acae;
+  --drift-ui-subtle: #91a4a7;
+  --drift-ui-disabled: #61777b;
+  --drift-ui-signal: #55c9d1;
+  --drift-ui-signal-text: #65d5de;
+  --drift-ui-on-signal: #082326;
+  --drift-ui-success: #54d8a7;
+}

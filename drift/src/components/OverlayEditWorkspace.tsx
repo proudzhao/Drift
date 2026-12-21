@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { BarChart3, Beaker, Check, History } from "lucide-react";
+import { BarChart3, Beaker, Check, History, Move } from "lucide-react";
 import type { RoomSourceOption } from "../types/roomSession";
 import type { ScopedStatsSnapshots } from "../utils/danmakuStats";
 import { DanmakuHistoryDrawer, type HistoryMessage } from "./DanmakuHistoryDrawer";
@@ -79,10 +79,13 @@ export function OverlayEditWorkspace(props: OverlayEditWorkspaceProps) {
         <section
           aria-label="拖动弹幕窗口"
           className="overlay-drag-region pointer-events-auto"
+          data-drawer-open={drawerOpen}
+          data-mock-visible={Boolean(props.mock)}
           data-tauri-drag-region
           onMouseDown={props.onDragStart}
         >
           <span className="drift-theme-transition overlay-drag-label">
+            <Move aria-hidden="true" size={14} />
             拖动调整弹幕区域位置
           </span>
         </section>

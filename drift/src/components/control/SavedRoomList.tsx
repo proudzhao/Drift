@@ -1,4 +1,5 @@
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Check, Ellipsis, Pencil, Trash2, X } from "lucide-react";
 import {
   UNGROUPED_SAVED_ROOM_GROUP_ID,
   type SavedRoom,
@@ -9,12 +10,12 @@ import {
   type RoomSessionSnapshot,
 } from "../../types/roomSession";
 import { findRoomSession } from "../../hooks/control/useRoomConnections";
+import type { SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
 import {
   Button,
   IconButton,
   Input,
   Select,
-  Toggle,
   Tooltip,
   TooltipProvider,
 } from "../ui";
@@ -29,7 +30,9 @@ export type EditingSavedRoom = {
 };
 
 type SavedRoomListProps = {
+  avatarUrls: Record<number, string>;
   commandErrors: Record<string, string>;
+  details: Record<number, SavedRoomDetails>;
   editingSavedRoom: EditingSavedRoom | null;
   groups: SavedRoomGroup[];
   onConnectRoom: (room: SavedRoom) => void | Promise<void>;
@@ -42,12 +45,15 @@ type SavedRoomListProps = {
   onStartEditRoom: (room: SavedRoom) => void;
   onStopEditRoom: () => void;
   rooms: SavedRoom[];
+  selecting: boolean;
   selectedSavedRoomIds: Set<string>;
   sessions: RoomSessionSnapshot[];
 };
 
 export function SavedRoomList({
+  avatarUrls,
   commandErrors,
+  details,
   editingSavedRoom,
   groups,
   onConnectRoom,
@@ -60,9 +66,11 @@ export function SavedRoomList({
   onStartEditRoom,
   onStopEditRoom,
   rooms,
+  selecting,
   selectedSavedRoomIds,
   sessions,
 }: SavedRoomListProps) {
+  const [actionsId, setActionsId] = useState<string | null>(null);
   if (rooms.length === 0) {
     return (
       <EmptyState
@@ -74,9 +82,14 @@ export function SavedRoomList({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="settings-scroll-list grid min-h-0 content-start gap-1.5 pr-1">
+      <div className="grid min-w-0 content-start">
         {rooms.map((room) => {
           const isEditing = editingSavedRoom?.id === room.id;
+          const expanded = actionsId === room.id;
+          const info = details[Number(room.roomId)];
+          const anchor = info?.uname.trim() || room.anchorName;
+          const group = groups.find((group) => group.id === room.groupId);
+          const meta = [room.roomId, group?.name, anchor].filter(Boolean).join(" · ");
           const session = findRoomSession(room, sessions);
           const active = session && isNetworkSessionActive(session.status);
           const commandError =
@@ -87,8 +100,8 @@ export function SavedRoomList({
             <div
               className={
                 isEditing
-                  ? "drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_88px_96px_auto] items-center gap-2 rounded-lg border border-drift-line bg-[var(--drift-ui-surface)] p-2 max-[619px]:grid-cols-2 max-[519px]:grid-cols-1"
-                  : "drift-theme-transition grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-drift-line bg-[var(--drift-ui-surface)] px-3 py-2 max-[519px]:grid-cols-[auto_minmax(0,1fr)]"
+                  ? "mist-room-row grid grid-cols-2 items-center gap-2 py-3"
+                  : "mist-room-row drift-theme-transition flex items-center gap-2.5 py-2"
               }
               key={room.id}
             >
@@ -159,31 +172,45 @@ export function SavedRoomList({
                 </>
               ) : (
                 <>
-                  <Toggle
-                    aria-label={`加入多房间 ${room.displayName}`}
-                    checked={selectedSavedRoomIds.has(room.id)}
-                    onCheckedChange={(checked) =>
-                      void onRoomSelected(room.id, checked)
-                    }
-                  />
-                  <div className="grid min-w-0 gap-0.5">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <strong className="drift-theme-transition truncate text-[11px] text-drift-ink">
+                  {selecting ? (
+                    <input
+                      aria-label={`加入多房间 ${room.displayName}`}
+                      checked={selectedSavedRoomIds.has(room.id)}
+                      className="m-0 size-4 shrink-0 cursor-pointer accent-drift-signal"
+                      onChange={(event) => void onRoomSelected(room.id, event.currentTarget.checked)}
+                      type="checkbox"
+                    />
+                  ) : (
+                    <RoomAvatar
+                      name={anchor || room.displayName}
+                      roomId={room.roomId}
+                      url={info && avatarUrls[info.uid]}
+                    />
+                  )}
+                  <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
+                    <div className="mist-room-headline flex min-w-0 items-center gap-x-2 gap-y-0.5">
+                      <strong className="truncate text-[13px] font-semibold" title={room.displayName}>
                         {room.displayName}
                       </strong>
+                      <LiveBadge info={info} />
+                      {info?.title ? (
+                        <span className="mist-room-title truncate text-xs text-[var(--drift-ui-ink-soft)]" title={info.title}>
+                          {info.title}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[11px] text-[var(--drift-ui-muted)]" title={meta}>
+                        {meta}
+                      </span>
                       {session ? (
                         <StatusDot
-                          label={sessionStatusText(session)}
+                          className="mist-room-status"
+                          label={session.status === "not_live" ? "未连接" : sessionStatusText(session)}
                           tone={sessionStatusTone(session.status)}
                         />
-                      ) : (
-                        <StatusDot label="未连接" />
-                      )}
+                      ) : null}
                     </div>
-                    <span className="drift-data-text drift-theme-transition truncate text-[9px] text-[var(--drift-ui-muted)]">
-                      {formatRoomMeta(groups, room)}
-                      {room.anchorName ? ` · ${room.anchorName}` : ""}
-                    </span>
                     {commandError ? (
                       <span
                         className="drift-theme-transition text-[9px] text-[var(--drift-ui-danger)]"
@@ -193,13 +220,39 @@ export function SavedRoomList({
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex flex-wrap items-center justify-end gap-1 max-[519px]:col-span-2">
-                    {active && session ? (
+                  <div className="flex shrink-0 items-center gap-1">
+                    {expanded ? (
+                      <>
+                        <IconButton
+                          aria-label="修改"
+                          title="修改"
+                          onClick={() => {
+                            setActionsId(null);
+                            onStartEditRoom(room);
+                          }}
+                          size="sm"
+                        >
+                          <Pencil aria-hidden="true" size={14} />
+                        </IconButton>
+                        <IconButton
+                          aria-label="删除"
+                          title="删除"
+                          onClick={() => {
+                            setActionsId(null);
+                            onDeleteRoom(room.id);
+                          }}
+                          size="sm"
+                          variant="danger"
+                        >
+                          <Trash2 aria-hidden="true" size={14} />
+                        </IconButton>
+                      </>
+                    ) : active && session ? (
                       <Button
                         aria-label={`断开房间 ${room.roomId}`}
                         onClick={() => void onDisconnectSession(session.sessionId)}
                         size="sm"
-                        variant="danger"
+                        variant="secondary"
                       >
                         断开
                       </Button>
@@ -215,32 +268,22 @@ export function SavedRoomList({
                     ) : (
                       <Button
                         aria-label={`连接房间 ${room.roomId}`}
+                        className="mist-join"
                         onClick={() => void onConnectRoom(room)}
                         size="sm"
-                        variant="primary"
                       >
                         连接
                       </Button>
                     )}
-                    <Tooltip content="修改">
-                      <IconButton
-                        aria-label="修改"
-                        onClick={() => onStartEditRoom(room)}
-                        size="sm"
-                      >
-                        <Pencil aria-hidden="true" size={13} />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip content="删除">
-                      <IconButton
-                        aria-label="删除"
-                        onClick={() => onDeleteRoom(room.id)}
-                        size="sm"
-                        variant="danger"
-                      >
-                        <Trash2 aria-hidden="true" size={13} />
-                      </IconButton>
-                    </Tooltip>
+                    <IconButton
+                      aria-expanded={expanded}
+                      aria-label={`更多操作 ${room.displayName}`}
+                      onClick={() => setActionsId(expanded ? null : room.id)}
+                      size="sm"
+                      title={expanded ? "收起" : "更多操作"}
+                    >
+                      {expanded ? <X size={16} /> : <Ellipsis size={17} />}
+                    </IconButton>
                   </div>
                 </>
               )}
@@ -252,7 +295,44 @@ export function SavedRoomList({
   );
 }
 
-function formatRoomMeta(groups: SavedRoomGroup[], room: SavedRoom) {
-  const groupName = groups.find((group) => group.id === room.groupId)?.name;
-  return groupName ? `${room.roomId} / ${groupName}` : room.roomId;
+function LiveBadge({ info }: { info?: SavedRoomDetails }) {
+  const status = info?.liveStatus;
+  const label = status === 1 ? "直播中" : status === 0 ? "未开播" : status === 2 ? "轮播中" : "未知";
+  return (
+    <span
+      className="mist-live-badge shrink-0"
+      data-status={status}
+      title={info?.stale ? "刷新失败，显示上次状态" : undefined}
+    >
+      {label}{info?.stale ? " *" : null}
+    </span>
+  );
+}
+
+function RoomAvatar({ name, roomId, url }: { name: string; roomId: string; url?: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (url && failed !== url) {
+    return (
+      <img
+        alt={`${name}的头像`}
+        className="size-10 shrink-0 rounded-full object-cover"
+        loading="lazy"
+        onError={() => setFailed(url)}
+        referrerPolicy="no-referrer"
+        src={url}
+      />
+    );
+  }
+  const hues = [210, 18, 145, 256, 181, 335, 36];
+  const hue = hues[Number(roomId) % hues.length];
+  return (
+    <svg aria-hidden="true" className="size-10 shrink-0 rounded-full" viewBox="0 0 48 48">
+      <path fill={`hsl(${hue} 40% 79%)`} d="M0 0h48v48H0z" />
+      <circle cx="32" cy="14" r="8" fill="#fff0cd" />
+      <path fill={`hsl(${hue} 31% 57%)`} d="M0 16 11 9 35 31 48 20V48H0Z" />
+      <path fill={`hsl(${hue} 40% 38%)`} d="M0 30 16 23 20 26 48 13v35H0Z" />
+      <path fill={`hsl(${hue} 48% 22%)`} d="M0 21 14 31 29 34 48 29v19H0Z" />
+      <path fill="#fff" opacity=".6" d="M0 40 25 35 11 39 38 37 0 44Z" />
+    </svg>
+  );
 }

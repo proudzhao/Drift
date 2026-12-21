@@ -59,10 +59,10 @@ export function DanmakuStatsDrawer({
     <TooltipProvider delayDuration={300}>
       <aside
         aria-label="弹幕统计"
-        className="drift-theme-transition overlay-drawer overlay-stats-drawer pointer-events-auto absolute bottom-[42px] right-0 top-0 z-[2] box-border grid w-[296px] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2 overflow-hidden border-l border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-drawer)] px-3 py-2.5 text-[var(--drift-ui-ink)] backdrop-blur-[20px] select-none"
+        className="drift-theme-transition overlay-drawer overlay-stats-drawer pointer-events-auto absolute bottom-[48px] right-0 top-0 z-[2] box-border grid w-[296px] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2 overflow-hidden border-l border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-drawer)] px-3 py-2.5 text-[var(--drift-ui-ink)] backdrop-blur-[20px] select-none"
       >
         <header className="overlay-drawer-header flex min-w-0 items-center justify-between">
-          <strong className="drift-theme-transition text-[11px] font-semibold">弹幕统计</strong>
+          <strong className="drift-theme-transition text-[12px] font-semibold">弹幕统计</strong>
           <Tooltip content="关闭弹幕统计">
             <IconButton
               aria-label="关闭弹幕统计"

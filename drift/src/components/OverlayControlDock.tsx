@@ -24,10 +24,10 @@ export function OverlayControlDock(props: OverlayControlDockProps) {
         className="drift-theme-transition overlay-control-dock pointer-events-auto absolute bottom-3 left-3 right-3 z-[3] box-border flex min-w-0 select-none items-center gap-2 overflow-hidden rounded-drift border border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-glass)] px-2 py-1.5 text-[var(--drift-ui-ink)] shadow-[0_12px_32px_var(--drift-ui-overlay-shadow)] backdrop-blur-[20px]"
         data-drawer-open={props.drawerOpen}
       >
-        <strong className="drift-theme-transition overlay-dock-title shrink-0 text-[11px] font-semibold">
+        <strong className="drift-theme-transition overlay-dock-title shrink-0 text-[12px] font-semibold">
           编辑模式
         </strong>
-        <span className="drift-data-text drift-theme-transition overlay-dock-shortcut min-w-0 truncate text-[9px] text-[var(--drift-ui-muted)]">
+        <span className="drift-data-text drift-theme-transition overlay-dock-shortcut min-w-0 truncate text-[11px] text-[var(--drift-ui-muted)]">
           {props.shortcut}
         </span>
         <span className="min-w-0 flex-1" />

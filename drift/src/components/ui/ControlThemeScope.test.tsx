@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, expect, test, vi } from "vitest";
 import css from "../../styles/tailwind.css?raw";
+import mistTheme from "../../styles/mist-theme.css?raw";
 import {
   Button,
   FormRow,
@@ -209,6 +210,13 @@ test("defines the root dark and Cyan Frost light semantic token contract", () =>
   expect(css).toContain("transition-duration: 0ms !important");
   expect(css).not.toContain(".drift-control-shell * {");
   expect(css).not.toContain("transition-property: all");
+});
+
+test.each(["light", "dark"])("shares the %s Mist palette only across the three UI surfaces", (theme) => {
+  const selector = `.drift-control-shell[data-theme="${theme}"],\nhtml[data-drift-theme="${theme}"] :is(.drift-send-shell, .drift-overlay-workspace)`;
+  expect(css).toContain('@import "./mist-theme.css"');
+  expect(mistTheme).toContain(selector);
+  expect(mistTheme).not.toMatch(/:root|\.danmaku-stage|\.danmaku-layer/);
 });
 
 test("lets the migrated send and overlay scopes follow the root scheme", () => {

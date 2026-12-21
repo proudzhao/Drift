@@ -20,7 +20,7 @@ import { ControlUpdateNotice } from "./ControlUpdateNotice";
 import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import { DisplaySettings } from "./DisplaySettings";
 import { FilterSettings } from "./FilterSettings";
-import { RoomSettings } from "./RoomSettings";
+import { RoomConnectionStatus, RoomSettings } from "./RoomSettings";
 import type { SettingsTab } from "./settingsNavigation";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { VideoSettings } from "./VideoSettings";
@@ -83,7 +83,6 @@ export function ControlPanel({
     deleteSavedRoom,
     deleteSavedRoomGroup,
     editingSavedRoom,
-    filteredSavedRooms,
     renameSavedRoomGroup,
     savedRoomError,
     savedRoomSearchQuery,
@@ -196,11 +195,10 @@ export function ControlPanel({
       onTabChange={setActiveTab}
       onThemeToggle={themePreference.toggleTheme}
       status={
-        <span>
-          {sessions.length === 0
-            ? "尚未连接直播间"
-            : `房间会话 ${sessions.length}`}
-        </span>
+        <RoomConnectionStatus
+          sessions={sessions}
+          onDisconnectAllRooms={activeTab === "room" ? roomConnections.disconnectAllRooms : undefined}
+        />
       }
       theme={themePreference.theme}
       themeError={themePreference.themeError}
@@ -223,7 +221,6 @@ export function ControlPanel({
         {activeTab === "room" ? (
           <RoomSettings
             config={config}
-            filteredSavedRooms={filteredSavedRooms}
             draftRoomId={draftRoomId}
             editingSavedRoom={editingSavedRoom}
             commandErrors={roomConnections.commandErrors}
@@ -235,7 +232,6 @@ export function ControlPanel({
             onConnectSelectedRooms={roomConnections.connectSelectedRooms}
             onDeleteRoom={deleteSavedRoom}
             onDeleteGroup={deleteSavedRoomGroup}
-            onDisconnectAllRooms={roomConnections.disconnectAllRooms}
             onDisconnectSession={roomConnections.disconnectSession}
             onEditRoomChange={setEditingSavedRoom}
             onGroupChange={setSelectedSavedRoomGroupId}

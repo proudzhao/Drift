@@ -147,6 +147,8 @@ pub fn run() {
             bilibili::ws::disconnect_bilibili_room,
             bilibili::ws::disconnect_all_bilibili_rooms,
             bilibili::ws::get_bilibili_room_sessions,
+            bilibili::saved_rooms::get_saved_room_details,
+            bilibili::saved_rooms::get_saved_room_avatar,
             bilibili::filter_runtime::get_filter_runtime_status,
             bilibili::filter_runtime::pause_fan_medal_rules_for_session,
             bilibili::recording::get_danmaku_recording_status,

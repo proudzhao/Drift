@@ -4,7 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { ControlPanel } from "../components/control/ControlPanel";
 import type { AppConfig } from "../types/config";
 import { EMPTY_DANMAKU_RECORDING_STATUS } from "../types/recording";
-import { PREVIEW_CONFIG } from "./fixtures";
+import { PREVIEW_CONFIG, PREVIEW_MULTI_ROOM_CONFIG } from "./fixtures";
 import {
   getPreviewScenario,
   PreviewScenario,
@@ -31,6 +31,18 @@ mockIPC((command, payload) => {
   if (command === "plugin:app|set_app_theme") return null;
   if (command === "auth_get_status") return { isLoggedIn: false };
   if (command === "get_bilibili_room_sessions") return [];
+  if (command === "get_saved_room_details") {
+    const { roomIds } = payload as { roomIds: number[] };
+    const rooms = [...PREVIEW_CONFIG.savedRooms, ...PREVIEW_MULTI_ROOM_CONFIG.savedRooms];
+    const titles = ["夜色正好，听首歌再睡吧 · 今晚也欢迎点歌和分享你的故事", "今天的冒险从这里开始", "精选回放 · 周末特别节目"];
+    return Object.fromEntries(roomIds.map((id, index) => [id, {
+      uid: id,
+      uname: rooms.find((room) => Number(room.roomId) === id)?.anchorName ?? "示例主播",
+      title: titles[index % 3],
+      liveStatus: [1, 0, 2][index % 3],
+    }]));
+  }
+  if (command === "get_saved_room_avatar") return null;
   if (command === "get_filter_runtime_status") return { rooms: [] };
   if (command === "get_danmaku_recording_status") {
     return EMPTY_DANMAKU_RECORDING_STATUS;
@@ -50,7 +62,7 @@ mockIPC((command, payload) => {
     return "drift-diagnostics-preview.txt";
   }
   throw new Error(`Preview does not mock command: ${command}`);
-});
+}, { shouldMockEvents: true });
 
 function ControlPanelPreview() {
   const [config, setConfig] = useState(PREVIEW_CONFIG);

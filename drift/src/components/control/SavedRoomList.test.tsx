@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import type { SavedRoom, SavedRoomGroup } from "../../types/config";
 import type { RoomSessionSnapshot } from "../../types/roomSession";
+import type { SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
 import { SavedRoomList, type EditingSavedRoom } from "./SavedRoomList";
 
 const GROUPS: SavedRoomGroup[] = [
@@ -27,6 +28,7 @@ function renderSavedRoomList(
   rooms: SavedRoom[],
   editingSavedRoom: EditingSavedRoom | null = null,
   sessions: RoomSessionSnapshot[] = [],
+  details: Record<number, SavedRoomDetails> = {},
 ) {
   const callbacks = {
     onConnectRoom: vi.fn(),
@@ -42,10 +44,13 @@ function renderSavedRoomList(
 
   render(
     <SavedRoomList
+      avatarUrls={{ 42: "https://i2.hdslb.com/face.jpg" }}
+      details={details}
       editingSavedRoom={editingSavedRoom}
       groups={GROUPS}
       commandErrors={{}}
       rooms={rooms}
+      selecting={!Object.keys(details).length}
       selectedSavedRoomIds={new Set()}
       sessions={sessions}
       {...callbacks}
@@ -62,20 +67,38 @@ test("renders the migrated empty state", () => {
   expect(screen.getByText("输入房间号后可保存到这里。")).toBeVisible();
 });
 
+test.each([[1, "直播中"], [0, "未开播"], [2, "轮播中"], [3, "未知"]] as const)(
+  "shows broadcast status %i independently from the connect action", (liveStatus, label) => {
+    renderSavedRoomList([ROOM], null, [], {
+      123456: { uid: 42, title: "今晚的歌单", uname: "新昵称", liveStatus },
+    });
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText("深夜电台")).toBeVisible();
+    expect(screen.getByTitle("今晚的歌单")).toBeVisible();
+    expect(screen.getByText("123456 · 聊天 · 新昵称")).toBeVisible();
+    expect(screen.getByRole("button", { name: "连接房间 123456" })).toBeEnabled();
+    const image = screen.getByAltText("新昵称的头像");
+    expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(image);
+    expect(image).not.toBeInTheDocument();
+  },
+);
+
 test("selects without connecting and keeps connect, edit, and delete callbacks", async () => {
   const user = userEvent.setup();
   const callbacks = renderSavedRoomList([ROOM]);
 
-  expect(screen.getByText("深夜电台").closest(".rounded-lg")).toHaveClass(
-    "drift-theme-transition",
-    "bg-[var(--drift-ui-surface)]",
-  );
-
+  const more = screen.getByRole("button", { name: "更多操作 深夜电台" });
+  expect(more).toHaveAttribute("aria-expanded", "false");
   await user.click(
-    screen.getByRole("switch", { name: "加入多房间 深夜电台" }),
+    screen.getByRole("checkbox", { name: "加入多房间 深夜电台" }),
   );
+  expect(callbacks.onConnectRoom).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "连接房间 123456" }));
+  await user.click(more);
+  expect(more).toHaveAttribute("aria-expanded", "true");
   await user.click(screen.getByRole("button", { name: "修改" }));
+  await user.click(more);
   await user.click(screen.getByRole("button", { name: "删除" }));
 
   expect(callbacks.onRoomSelected).toHaveBeenCalledWith("room-1", true);

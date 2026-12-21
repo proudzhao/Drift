@@ -38,7 +38,7 @@ export function StatusDot({
   return (
     <span
       className={classNames(
-        "drift-theme-transition inline-flex min-w-0 items-center gap-2 text-[10px] text-[var(--drift-ui-ink-soft)]",
+        "drift-theme-transition inline-flex min-w-0 items-center gap-2 text-[12px] text-[var(--drift-ui-ink-soft)]",
         className,
       )}
       {...props}
@@ -81,11 +81,11 @@ export function StatusBanner({
       {...props}
     >
       <div className="grid min-w-0 gap-0.5">
-        <strong className="drift-theme-transition truncate text-[10px]">
+        <strong className="drift-theme-transition min-w-0 text-[12px]">
           {title}
         </strong>
         {description ? (
-          <span className="drift-theme-transition text-[9px] leading-4">
+          <span className="drift-theme-transition text-[11px] leading-4">
             {description}
           </span>
         ) : null}

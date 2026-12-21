@@ -11,7 +11,7 @@ import {
   EMPTY_DANMAKU_RECORDING_STATUS,
   type DanmakuRecordingStatus,
 } from "../../types/recording";
-import { RoomSettings } from "./RoomSettings";
+import { RoomConnectionStatus, RoomSettings } from "./RoomSettings";
 
 afterEach(clearMocks);
 
@@ -31,7 +31,6 @@ function renderRoomSettings({
     onCreateGroup: vi.fn(async () => true),
     onDeleteGroup: vi.fn(async () => true),
     onDeleteRoom: vi.fn(),
-    onDisconnectAllRooms: vi.fn(),
     onDisconnectSession: vi.fn(),
     onEditRoomChange: vi.fn(),
     onGroupChange: vi.fn(),
@@ -56,7 +55,6 @@ function renderRoomSettings({
       config={DEFAULT_APP_CONFIG}
       draftRoomId="123456"
       editingSavedRoom={null}
-      filteredSavedRooms={[]}
       recordingCommandError=""
       recordingStatus={recordingStatus}
       savedRoomError=""
@@ -106,8 +104,8 @@ test("keeps the help command and always-available temporary connection", async (
 
 test("provides explicit selected and all-room actions with a status summary", async () => {
   const user = userEvent.setup();
-  const { onConnectSelectedRooms, onDisconnectAllRooms } = renderRoomSettings({
-    sessions: [
+  const onDisconnectAllRooms = vi.fn();
+  const sessions: RoomSessionSnapshot[] = [
       {
         sessionId: "s-1",
         requestedRoomId: 6,
@@ -121,9 +119,11 @@ test("provides explicit selected and all-room actions with a status summary", as
         status: "not_live",
         message: "未开播",
       },
-    ],
-  });
+  ];
+  const { onConnectSelectedRooms } = renderRoomSettings({ sessions });
+  render(<RoomConnectionStatus sessions={sessions} onDisconnectAllRooms={onDisconnectAllRooms} />);
 
+  expect(screen.getByText("已连接 1/5")).toBeVisible();
   expect(screen.getByText("已连接 1 · 未开播 1")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "连接已选房间" }));
   await user.click(screen.getByRole("button", { name: "全部断开" }));

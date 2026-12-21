@@ -27,10 +27,10 @@ export function ControlSlider({
   return (
     <SettingsRow
       control={
-        <div className="grid min-w-[180px] grid-cols-[minmax(96px,1fr)_48px] items-center gap-3 max-[519px]:min-w-0">
+        <div className="mist-slider grid min-w-0 grid-cols-[minmax(0,1fr)_48px] items-center gap-2">
           <input
             aria-label={label}
-            className="w-full accent-drift-signal"
+            className="m-0 w-full min-w-0 cursor-pointer accent-drift-signal disabled:cursor-default"
             disabled={disabled}
             id={id}
             max={max}

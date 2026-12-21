@@ -93,13 +93,13 @@ export function DanmakuHistoryDrawer({
     <TooltipProvider delayDuration={300}>
       <aside
         aria-label="弹幕历史"
-        className="drift-theme-transition overlay-drawer overlay-history-drawer pointer-events-auto absolute bottom-[42px] right-0 top-0 z-[2] box-border grid w-[296px] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-2 overflow-hidden border-l border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-drawer)] px-3 py-2.5 text-[var(--drift-ui-ink)] backdrop-blur-[20px] select-none"
+        className="drift-theme-transition overlay-drawer overlay-history-drawer pointer-events-auto absolute bottom-[48px] right-0 top-0 z-[2] box-border grid w-[296px] min-w-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-2 overflow-hidden border-l border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-drawer)] px-3 py-2.5 text-[var(--drift-ui-ink)] backdrop-blur-[20px] select-none"
       >
         <header className="overlay-drawer-header flex min-w-0 items-center justify-between">
           <div className="min-w-0">
-            <strong className="drift-theme-transition text-[11px] font-semibold">弹幕历史</strong>
-            <span className="drift-data-text drift-theme-transition ml-2 text-[9px] text-[var(--drift-ui-muted)]">
-              最近 {messages.length} 条
+            <strong className="drift-theme-transition text-[12px] font-semibold">弹幕历史</strong>
+            <span className="drift-data-text drift-theme-transition ml-2 text-[11px] text-[var(--drift-ui-muted)]">
+              {normalizedQuery ? `${filtered.length} 条匹配` : `最近 ${roomFiltered.length} 条`}
             </span>
           </div>
           <Tooltip content="关闭弹幕历史">
@@ -182,11 +182,6 @@ export function DanmakuHistoryDrawer({
           )}
           <div ref={listEndRef} />
         </div>
-        <footer className="drift-theme-transition overlay-drawer-footer text-[10px] text-[var(--drift-ui-muted)]">
-          {query.trim()
-            ? `${filtered.length} 条匹配`
-            : `最近 ${roomFiltered.length} 条`}
-        </footer>
       </aside>
     </TooltipProvider>
   );

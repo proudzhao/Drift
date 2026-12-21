@@ -54,7 +54,7 @@ test("keeps content and footer in their fixed rows without an update notice", ()
   );
 });
 
-test("uses the Signal Cyan content surface without the light compatibility panel", () => {
+test("uses the Mist content surface without the light compatibility panel", () => {
   render(
     <ControlShell
       activeTab="room"

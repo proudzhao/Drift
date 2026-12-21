@@ -8,7 +8,7 @@ export function SettingsPage({
   return (
     <div
       className={classNames(
-        "drift-theme-transition settings-scroll-list box-border grid h-full min-h-0 content-start gap-3 overflow-y-auto px-5 py-4 text-drift-ink max-[619px]:px-4",
+        "mist-page drift-theme-transition settings-scroll-list box-border grid h-full min-h-0 content-start gap-3 overflow-y-auto py-4 text-drift-ink",
         className,
       )}
       {...props}
@@ -34,23 +34,23 @@ export function SettingsSection({
   return (
     <section
       aria-label={ariaLabel}
-      className={classNames("grid gap-1.5", className)}
+      className={classNames("mist-group grid min-w-0 grid-cols-1 gap-2", className)}
       {...props}
     >
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-1">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="grid gap-0.5">
-          <h2 className="drift-theme-transition m-0 text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--drift-ui-muted)]">
+          <h2 className="drift-theme-transition m-0 text-[14px] font-semibold text-drift-ink">
             {title}
           </h2>
           {description ? (
-            <p className="drift-theme-transition m-0 text-[9px] leading-4 text-[var(--drift-ui-subtle)]">
+            <p className="drift-theme-transition m-0 text-[11px] leading-4 text-[var(--drift-ui-subtle)]">
               {description}
             </p>
           ) : null}
         </div>
-        {actions ? <div>{actions}</div> : null}
+        {actions ? <div className="min-w-0 max-w-full">{actions}</div> : null}
       </header>
-      <div className="drift-theme-transition overflow-hidden rounded-lg border border-drift-line bg-[var(--drift-ui-raised)]">
+      <div className="mist-group-body drift-theme-transition min-w-0 rounded-lg bg-[var(--drift-ui-raised)]">
         {children}
       </div>
     </section>
@@ -75,43 +75,29 @@ export function SettingsRow({
   ...props
 }: SettingsRowProps) {
   const labelNode = (
-    <span className="drift-theme-transition text-[11px] font-semibold text-drift-ink">{label}</span>
+    <span className="drift-theme-transition text-[13px] font-medium text-drift-ink">{label}</span>
   );
   const labelElement = htmlFor ? (
     <label htmlFor={htmlFor}>{labelNode}</label>
   ) : (
     labelNode
   );
-  const descriptionNode = (
-    <span className="drift-theme-transition min-w-0 text-[9px] leading-4 text-[var(--drift-ui-subtle)] max-[519px]:col-span-2 max-[519px]:row-start-2">
-      {description}
-    </span>
-  );
-
   return (
     <div
       className={classNames(
-        "drift-theme-transition grid min-h-10 items-center gap-3 border-t border-drift-line px-3 first:border-t-0 max-[519px]:grid-cols-[minmax(0,1fr)_max-content] max-[519px]:gap-x-2 max-[519px]:py-2",
-        descriptionLayout === "inline"
-          ? "grid-cols-[minmax(0,1fr)_max-content]"
-          : "grid-cols-[88px_minmax(0,1fr)_max-content]",
+        "mist-row drift-theme-transition grid min-w-0 items-center gap-3 px-3 py-2",
         className,
       )}
       data-description-layout={descriptionLayout}
       {...props}
     >
-      {descriptionLayout === "inline" ? (
-        <div className="settings-row-metadata grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-2 max-[519px]:contents">
-          {labelElement}
-          {descriptionNode}
-        </div>
-      ) : (
-        <>
-          {labelElement}
-          {descriptionNode}
-        </>
-      )}
-      <div className="min-w-0 max-[519px]:col-start-2 max-[519px]:row-start-1">
+      <div className="settings-row-metadata grid min-w-0 gap-0.5">
+        {labelElement}
+        {description != null ? (
+          <span className="text-[11px] leading-4 text-[var(--drift-ui-subtle)]">{description}</span>
+        ) : null}
+      </div>
+      <div className="mist-row-control min-w-0">
         {control}
       </div>
     </div>
@@ -141,7 +127,7 @@ export function DataValue({
   return (
     <span
       className={classNames(
-        "drift-data-text drift-theme-transition min-w-0 truncate text-[10px] text-[var(--drift-ui-ink-soft)]",
+        "drift-data-text drift-theme-transition min-w-0 truncate text-[12px] text-[var(--drift-ui-ink-soft)]",
         className,
       )}
       {...props}

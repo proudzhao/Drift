@@ -30,7 +30,7 @@ function renderView(
   return props;
 }
 
-test("renders the Signal Cyan send surface and status rail", () => {
+test("renders the Mist send surface and status rail", () => {
   renderView();
 
   expect(screen.getByRole("main")).toHaveClass(

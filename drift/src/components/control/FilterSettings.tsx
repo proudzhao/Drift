@@ -142,7 +142,7 @@ export function FilterSettings({
     <SettingsPage>
       {pausedFanMedalRooms.map((room) => (
         <p
-          className="drift-theme-transition m-0 rounded-lg border border-[var(--drift-ui-warning-border)] bg-[var(--drift-ui-warning-soft)] px-3 py-2 text-[10px] text-[var(--drift-ui-warning)]"
+          className="drift-theme-transition m-0 rounded-lg border border-[var(--drift-ui-warning-border)] bg-[var(--drift-ui-warning-soft)] px-3 py-2 text-[12px] text-[var(--drift-ui-warning)]"
           key={room.roomId}
           role="alert"
         >
@@ -151,13 +151,13 @@ export function FilterSettings({
       ))}
       <SettingsSection
         actions={
-          <span className="drift-theme-transition text-[9px] text-[var(--drift-ui-muted)]">
+          <span className="drift-theme-transition text-[11px] text-[var(--drift-ui-muted)]">
             {rules.length} 条已保存
           </span>
         }
         title="新增规则"
       >
-        <div className="grid min-w-0 grid-cols-4 gap-2 px-3 py-3 max-[519px]:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-4 gap-2 px-3 py-3 @max-[500px]/settings:grid-cols-2">
           <Input
             className="col-span-2 min-w-0"
             onChange={(event) => setName(event.currentTarget.value)}
@@ -197,7 +197,7 @@ export function FilterSettings({
           </Select>
           <Select
             aria-label="规则动作"
-            className="min-w-0"
+            className="min-w-0 @max-[500px]/settings:col-span-2"
             onChange={(event) =>
               setAction(event.currentTarget.value as FilterAction)
             }
@@ -229,7 +229,7 @@ export function FilterSettings({
             />
           )}
           <Button
-            className="min-w-0 max-[519px]:col-span-2"
+            className="min-w-0 @max-[500px]/settings:col-span-2"
             onClick={addRule}
             variant="primary"
           >
@@ -238,7 +238,7 @@ export function FilterSettings({
         </div>
         {ruleError ? (
           <p
-            className="drift-theme-transition m-0 border-t border-drift-line px-3 py-2 text-[10px] text-[var(--drift-ui-warning)]"
+            className="drift-theme-transition m-0 border-t border-drift-line px-3 py-2 text-[12px] text-[var(--drift-ui-warning)]"
             role="alert"
           >
             {ruleError}
@@ -248,7 +248,7 @@ export function FilterSettings({
 
       <SettingsSection
         actions={
-          <span className="drift-theme-transition text-[9px] text-[var(--drift-ui-muted)]">{rules.length} 条</span>
+          <span className="drift-theme-transition text-[11px] text-[var(--drift-ui-muted)]">{rules.length} 条</span>
         }
         title="规则列表"
       >
@@ -263,7 +263,7 @@ export function FilterSettings({
           <div className="grid min-w-0">
             {rules.map((rule) => (
               <div
-                className="drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-t border-drift-line px-3 py-2.5 first:border-t-0 max-[519px]:grid-cols-[minmax(0,1fr)_auto]"
+                className="drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 border-t border-drift-line px-3 py-2.5 first:border-t-0"
                 key={rule.id}
               >
                 <div className="grid min-w-0 gap-1">
@@ -275,18 +275,18 @@ export function FilterSettings({
                         updateRule(rule.id, { enabled: checked })
                       }
                     />
-                    <span className="drift-theme-transition min-w-0 truncate text-[11px] font-semibold text-drift-ink">
+                    <span className="drift-theme-transition min-w-0 truncate text-[13px] font-semibold text-drift-ink">
                       {rule.name}
                     </span>
                   </div>
-                  <span className="drift-theme-transition min-w-0 truncate text-[9px] text-[var(--drift-ui-muted)]">
+                  <span className="drift-theme-transition min-w-0 truncate text-[11px] text-[var(--drift-ui-muted)]">
                     {TARGET_LABELS[rule.target]} · {OPERATOR_LABELS[rule.operator]} ·{" "}
                     {rule.value}
                   </span>
                 </div>
                 <span
                   className={classNames(
-                    "drift-theme-transition shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold",
+                    "drift-theme-transition shrink-0 rounded-full border px-1.5 py-0.5 text-[11px] font-bold",
                     isFollowedUserRule(rule)
                       ? "border-[var(--drift-ui-followed-border)] bg-[var(--drift-ui-followed-soft)] text-[var(--drift-ui-followed)]"
                       : rule.action === "hide"
@@ -299,7 +299,6 @@ export function FilterSettings({
                     : ACTION_LABELS[rule.action]}
                 </span>
                 <Button
-                  className="max-[519px]:col-start-2"
                   onClick={() => deleteRule(rule.id)}
                   size="sm"
                   variant="danger"

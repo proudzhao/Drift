@@ -1,7 +1,7 @@
 {
   "name": "drift",
   "private": true,
-  "version": "0.9.3",
+  "version": "1.1.1",
   "type": "module",
   "scripts": {
     "dev": "vite",

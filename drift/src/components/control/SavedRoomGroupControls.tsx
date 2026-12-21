@@ -1,13 +1,14 @@
-import { useState } from "react";
-import { FolderPen, FolderPlus, Trash2 } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { FolderPen, FolderPlus, Search, Trash2 } from "lucide-react";
 import {
   ALL_SAVED_ROOM_GROUP_ID,
   type SavedRoomGroup,
 } from "../../types/config";
 import { Button, IconButton, Input, Tooltip, TooltipProvider } from "../ui";
-import { Toolbar } from "./settings-ui";
 
 type SavedRoomGroupControlsProps = {
+  heading?: ReactNode;
+  actions?: ReactNode;
   groups: SavedRoomGroup[];
   onCreateGroup: (name: string) => Promise<boolean>;
   onDeleteGroup: (groupId: string) => Promise<boolean>;
@@ -19,6 +20,8 @@ type SavedRoomGroupControlsProps = {
 };
 
 export function SavedRoomGroupControls({
+  heading,
+  actions,
   groups,
   onCreateGroup,
   onDeleteGroup,
@@ -91,18 +94,39 @@ export function SavedRoomGroupControls({
   return (
     <TooltipProvider delayDuration={300}>
       <div className="grid min-w-0 gap-2">
-        <Toolbar aria-label="常用直播间工具栏">
-          <Input
-            aria-label="搜索常用直播间"
-            inputSize="sm"
-            onChange={(event) =>
-              onSearchQueryChange(event.currentTarget.value)
-            }
-            placeholder="搜索房间号、名称、主播"
-            type="search"
-            value={searchQuery}
-          />
-          <div className="flex items-center gap-1">
+        <div className="mist-room-toolbar" role="toolbar" aria-label="常用直播间工具栏">
+          {heading}
+          <label className="mist-room-input flex min-w-0 items-center">
+            <Search aria-hidden="true" size={14} />
+            <Input
+              aria-label="搜索常用直播间"
+              inputSize="sm"
+              onChange={(event) => onSearchQueryChange(event.currentTarget.value)}
+              placeholder="搜索直播间"
+              title="搜索房间号、名称、主播"
+              type="search"
+              value={searchQuery}
+            />
+          </label>
+          {actions}
+        </div>
+        <div className="flex min-w-0 items-start gap-2 border-b border-drift-line">
+          <div aria-label="常用直播间分组" className="mist-room-tabs flex min-w-0 flex-1 flex-wrap gap-x-4" role="tablist">
+            {[{ id: ALL_SAVED_ROOM_GROUP_ID, name: "全部" }, ...groups].map((group) => (
+              <Button
+                aria-selected={selectedGroupId === group.id}
+                key={group.id}
+                onClick={() => onSelectedGroupChange(group.id)}
+                role="tab"
+                size="sm"
+                title={group.name}
+                variant="ghost"
+              >
+                <span className="truncate">{group.name}</span>
+              </Button>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
             <Tooltip content="新建分组">
               <IconButton
                 active={isCreatingGroup}
@@ -131,7 +155,7 @@ export function SavedRoomGroupControls({
                     disabled={groups.length <= 1}
                     onClick={() => requestDelete(selectedGroup)}
                     size="sm"
-                    variant="danger"
+                    variant="ghost"
                   >
                     <Trash2 aria-hidden="true" size={14} />
                   </IconButton>
@@ -139,34 +163,6 @@ export function SavedRoomGroupControls({
               </>
             ) : null}
           </div>
-        </Toolbar>
-
-        <div
-          aria-label="常用直播间分组"
-          className="settings-scroll-list flex min-w-0 gap-1 overflow-x-auto pb-1"
-          role="tablist"
-        >
-          <Button
-            active={selectedGroupId === ALL_SAVED_ROOM_GROUP_ID}
-            aria-selected={selectedGroupId === ALL_SAVED_ROOM_GROUP_ID}
-            onClick={() => onSelectedGroupChange(ALL_SAVED_ROOM_GROUP_ID)}
-            role="tab"
-            size="sm"
-          >
-            全部
-          </Button>
-          {groups.map((group) => (
-            <Button
-              active={selectedGroupId === group.id}
-              aria-selected={selectedGroupId === group.id}
-              key={group.id}
-              onClick={() => onSelectedGroupChange(group.id)}
-              role="tab"
-              size="sm"
-            >
-              {group.name}
-            </Button>
-          ))}
         </div>
 
         {isCreatingGroup ||

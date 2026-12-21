@@ -9,6 +9,7 @@ pub(crate) mod medal_probe;
 pub(crate) mod protocol;
 pub(crate) mod recording;
 pub(crate) mod room_manager;
+pub(crate) mod saved_rooms;
 pub(crate) mod sc_dedup;
 pub(crate) mod sc_probe;
 pub(crate) mod send;

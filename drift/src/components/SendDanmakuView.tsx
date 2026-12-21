@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent, Ref } from "react";
-import { X } from "lucide-react";
+import { Radio, X } from "lucide-react";
 import { classNames } from "../utils/classNames";
 import { Button, IconButton, Input, Select, Tooltip, TooltipProvider } from "./ui";
 
@@ -75,20 +75,21 @@ export function SendDanmakuView({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <main className="drift-send-shell drift-theme-transition box-border grid h-full w-full grid-cols-[minmax(0,1fr)] grid-rows-[34px_46px_minmax(0,1fr)] overflow-hidden rounded-[13px] border text-[var(--drift-ui-ink)]">
+      <main className="drift-send-shell drift-theme-transition box-border grid h-full w-full grid-cols-[minmax(0,1fr)] grid-rows-[42px_46px_minmax(0,1fr)] overflow-hidden rounded-[13px] border text-[var(--drift-ui-ink)]">
         <header
           aria-label="拖动发送窗口"
           className="drift-theme-transition flex cursor-move select-none items-center justify-between gap-3 px-2.5 pl-3"
           onMouseDown={onDragStart}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
-            <span className="drift-theme-transition shrink-0 text-[10px] text-[var(--drift-ui-muted)]">
+            <Radio aria-hidden="true" className="shrink-0 text-drift-signal" size={16} />
+            <span className="drift-theme-transition shrink-0 text-xs text-[var(--drift-ui-muted)]">
               发送到
             </span>
             <div className="min-w-0 flex-1" onMouseDown={(event) => event.stopPropagation()}>
               <Select
                 aria-label="发送目标直播间"
-                className="drift-theme-transition h-7 min-h-7 border-[var(--drift-ui-line)] bg-[var(--drift-ui-glass-strong)] text-[11px] font-semibold text-[var(--drift-ui-ink)] focus:border-[var(--drift-ui-signal)] focus:ring-[color-mix(in_srgb,var(--drift-ui-signal)_15%,transparent)]"
+                className="drift-theme-transition h-7 min-h-7 font-medium"
                 onChange={(event) => {
                   const value = event.currentTarget.value;
                   onTargetChange(value ? Number(value) : null);
@@ -147,7 +148,7 @@ export function SendDanmakuView({
           </Button>
         </div>
 
-        <footer className="drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-[var(--drift-ui-line)] px-3 text-[10px]">
+        <footer className="drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 text-[11px]">
           <span
             className={classNames(
               "drift-theme-transition flex min-w-0 items-center gap-2",

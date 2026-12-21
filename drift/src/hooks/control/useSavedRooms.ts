@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import type { SavedRoomDetails } from "./useSavedRoomDetails";
 import type { EditingSavedRoom } from "../../components/control/SavedRoomList";
 import {
   ALL_SAVED_ROOM_GROUP_ID,
@@ -27,16 +28,6 @@ export function useSavedRooms({
     ALL_SAVED_ROOM_GROUP_ID,
   );
   const [savedRoomSearchQuery, setSavedRoomSearchQuery] = useState("");
-
-  const filteredSavedRooms = useMemo(
-    () =>
-      filterSavedRooms(
-        config.savedRooms,
-        selectedSavedRoomGroupId,
-        savedRoomSearchQuery,
-      ),
-    [config.savedRooms, savedRoomSearchQuery, selectedSavedRoomGroupId],
-  );
 
   useEffect(() => {
     if (
@@ -258,7 +249,6 @@ export function useSavedRooms({
     deleteSavedRoom,
     deleteSavedRoomGroup,
     editingSavedRoom,
-    filteredSavedRooms,
     renameSavedRoomGroup,
     savedRoomError,
     savedRoomSearchQuery,
@@ -273,10 +263,11 @@ export function useSavedRooms({
   };
 }
 
-function filterSavedRooms(
+export function filterSavedRooms(
   rooms: SavedRoom[],
   selectedGroupId: string,
   query: string,
+  details: Record<number, SavedRoomDetails>,
 ) {
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -292,8 +283,9 @@ function filterSavedRooms(
       return true;
     }
 
-    return [room.roomId, room.displayName, room.anchorName ?? ""].some((value) =>
-      value.toLowerCase().includes(normalizedQuery),
+    const name = details[Number(room.roomId)]?.uname;
+    return [room.roomId, room.displayName, room.anchorName, name].some(
+      (value) => value?.toLowerCase().includes(normalizedQuery),
     );
   });
 }

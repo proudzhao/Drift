@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 import {
   CONTROL_PAGE_SCENARIOS,
@@ -36,26 +36,20 @@ test("provides stable control page preview scenarios", () => {
 test("renders the multi-room control scenario through the real room settings", () => {
   render(<ControlPageScenarioPreview scenarioId="control-room-multi" />);
 
-  expect(
-    screen.getByText("5 个 · 已选 2/5"),
-  ).toBeVisible();
+  expect(screen.getByText("已选 2/5")).toBeVisible();
   expect(screen.getByRole("button", { name: "连接已选房间" })).toBeEnabled();
   expect(screen.getByText("已连接 1 · 重连中 1 · 未开播 1 · 连接失败 1 · 已断开 1")).toBeVisible();
   expect(screen.getByText("记录中 · 2 个房间")).toBeVisible();
   expect(screen.getByText("2026-08-27-6-补给箱.txt")).toBeVisible();
   expect(screen.getByText("2026-08-27-7-小海梓.txt")).toBeVisible();
-  expect(screen.getByRole("switch", { name: "加入多房间 午夜电台" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  expect(screen.getByRole("switch", { name: "加入多房间 清晨练歌" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  expect(screen.getByRole("switch", { name: "加入多房间 周末联机" })).toHaveAttribute(
-    "aria-checked",
-    "false",
-  );
+  expect(screen.queryByRole("checkbox", { name: /加入多房间/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "多选" }));
+  expect(screen.getByRole("checkbox", { name: "加入多房间 午夜电台" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "加入多房间 清晨练歌" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "加入多房间 周末联机" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "完成" }));
+  expect(screen.queryByRole("checkbox", { name: /加入多房间/ })).toBeNull();
+  expect(screen.getByText("已选 2/5")).toBeVisible();
   expect(screen.getByText("临时连接")).toBeVisible();
   expect(screen.getByText("巡航测试")).toBeVisible();
   expect(screen.getByRole("button", { name: "保存房间 9527 为常用" })).toBeVisible();

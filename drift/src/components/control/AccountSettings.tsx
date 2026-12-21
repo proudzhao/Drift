@@ -124,7 +124,7 @@ export function AccountSettings({
                   src={qrSrc}
                 />
               ) : (
-                <span className="text-[10px] text-[var(--control-warning)]">
+                <span className="text-[12px] text-[var(--control-warning)]">
                   二维码生成失败
                 </span>
               )}

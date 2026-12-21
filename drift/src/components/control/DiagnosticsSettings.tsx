@@ -126,15 +126,15 @@ export function DiagnosticsSettings({
                   type="button"
                 >
                   <div className="min-w-0">
-                    <strong className="drift-theme-transition text-[11px] font-semibold text-drift-ink">
+                    <strong className="drift-theme-transition text-[13px] font-semibold text-drift-ink">
                       {step.label}
                     </strong>
-                    <p className="drift-theme-transition mb-0.5 mt-1 text-[10px] text-[var(--drift-ui-ink-soft)]">
+                    <p className="drift-theme-transition mb-0.5 mt-1 text-[12px] text-[var(--drift-ui-ink-soft)]">
                       {step.message}
                     </p>
                     <small
                       className={classNames(
-                        "drift-theme-transition block text-[9px] leading-4 text-[var(--drift-ui-subtle)]",
+                        "drift-theme-transition block text-[11px] leading-4 text-[var(--drift-ui-subtle)]",
                         isExpanded
                           ? "whitespace-pre-wrap break-words"
                           : "overflow-hidden text-ellipsis whitespace-nowrap",

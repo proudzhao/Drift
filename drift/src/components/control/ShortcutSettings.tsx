@@ -75,7 +75,7 @@ export function ShortcutSettings({
         {shortcutRows.map((row) => (
           <SettingsRow
             control={
-              <div className="grid min-w-[240px] grid-cols-[minmax(0,1fr)_64px] gap-2 max-[519px]:min-w-0">
+              <div className="mist-shortcut grid min-w-0 grid-cols-[minmax(0,1fr)_60px] gap-2">
                 <Input
                   id={row.id}
                   onChange={(event) =>
