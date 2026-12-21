@@ -1,20 +1,32 @@
-# Drift
+<p align="center">
+  <img src="drift/public/icon.png" width="96" height="96" alt="Drift 应用图标" />
+</p>
 
-Drift 在透明置顶的桌面窗口里显示 B 站弹幕。你可以同时看最多 5 个直播间的消息，也可以在 Chrome 里照常看视频，让弹幕跟随播放进度。视频仍由浏览器播放。
+<h1 align="center">Drift</h1>
 
-**[下载 v0.9.3](#下载安装) · [设置 Chrome 视频弹幕](#视频弹幕) · [连接直播间](#观看直播弹幕) · [默认快捷键](#默认快捷键)**
+<p align="center">
+  让 B 站弹幕飘过桌面。最多同时看 5 个直播间，也能跟随 Chrome 里的视频进度。
+</p>
 
-![视频弹幕示例：纯文字弹幕从画面上方滚过](assets/video_mode.png)
+<p align="center">
+  <strong><a href="#下载安装">下载</a> · <a href="#视频弹幕">设置 Chrome 视频弹幕</a> · <a href="#观看直播弹幕">连接直播间</a> · <a href="#默认快捷键">默认快捷键</a></strong>
+</p>
+
+![Drift 桌面弹幕样式示意：普通弹幕与带金额标记的醒目留言（SC）](assets/video_mode.png)
+
+<p align="center"><sub>图中展示了两种弹幕样式。醒目留言（SC）仅在直播模式下显示。</sub></p>
 
 ## 下载安装
 
-[v0.9.3 已发布](https://github.com/proudzhao/Drift/releases/tag/v0.9.3)。**Chrome 扩展已随应用打包**，无需另下插件或编译源码。只看直播弹幕可以跳过扩展设置。
+按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v0.9.3)。
 
 | 系统 | 直接下载 | 安装方式 |
 | --- | --- | --- |
 | Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-windows-x64.msi) | 二选一，运行安装程序。 |
 | Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
 | Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+
+**Chrome 扩展已随应用打包**，无需另下插件或编译源码。只看直播弹幕可以跳过扩展设置。
 
 <details>
 <summary>macOS 提示「无法验证开发者」或「应用已损坏」？</summary>
