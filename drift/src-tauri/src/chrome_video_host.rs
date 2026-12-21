@@ -170,22 +170,39 @@ fn redirected(metadata: &fs::Metadata) -> bool {
     metadata.is_symlink()
 }
 
-fn matches_registration(path: &Path, expected: &Manifest) -> io::Result<bool> {
+fn read_registration(path: &Path) -> io::Result<Option<Manifest>> {
     let file = match open_local(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    if file.metadata()?.len() <= 8192
-        && serde_json::from_reader::<_, Manifest>(file.take(8192))
-            .is_ok_and(|value| value == *expected)
-    {
-        return Ok(true);
+    if file.metadata()?.len() > 8192 {
+        return Err(io::ErrorKind::InvalidData.into());
     }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "conflicting Chrome host registration",
-    ))
+    serde_json::from_reader(file.take(8192))
+        .map(Some)
+        .map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+fn matches_registration(path: &Path, expected: &Manifest) -> io::Result<bool> {
+    match read_registration(path)? {
+        None => Ok(false),
+        Some(value) if value == *expected => Ok(true),
+        Some(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "conflicting Chrome host registration",
+        )),
+    }
+}
+
+fn stage_registration(path: &Path, manifest: &Manifest) -> io::Result<tempfile::NamedTempFile> {
+    let directory = path.parent().expect("registration has a parent directory");
+    fs::create_dir_all(directory)?;
+    let mut staged = tempfile::NamedTempFile::new_in(directory)?;
+    serde_json::to_writer_pretty(&mut staged, manifest)?;
+    writeln!(staged)?;
+    staged.as_file().sync_all()?;
+    Ok(staged)
 }
 
 fn update_registration(path: &Path, manifest: &Manifest, install: bool) -> io::Result<()> {
@@ -202,12 +219,7 @@ fn update_registration(path: &Path, manifest: &Manifest, install: bool) -> io::R
     if registered {
         return Ok(());
     }
-    let directory = path.parent().expect("registration has a parent directory");
-    fs::create_dir_all(directory)?;
-    let mut staged = tempfile::NamedTempFile::new_in(directory)?;
-    serde_json::to_writer_pretty(&mut staged, manifest)?;
-    writeln!(staged)?;
-    staged.as_file().sync_all()?;
+    let staged = stage_registration(path, manifest)?;
     match staged.persist_noclobber(path) {
         Ok(_) => Ok(()),
         Err(error)
@@ -311,8 +323,14 @@ impl Drop for ReceiverSocket {
 pub(crate) struct OverlayReceiver(Mutex<bool>);
 
 pub(crate) fn start_overlay(window: WebviewWindow) -> Result<(), &'static str> {
-    let receiver = window.state::<OverlayReceiver>();
-    let mut started = receiver.0.lock().unwrap();
+    let receiver = window.try_state::<OverlayReceiver>().ok_or_else(|| {
+        tracing::warn!(target: "drift::video", "Chrome video receiver state unavailable");
+        "video-receiver-unavailable"
+    })?;
+    let mut started = receiver
+        .0
+        .lock()
+        .map_err(|_| "video-receiver-unavailable")?;
     if *started {
         return Ok(());
     }
@@ -439,7 +457,12 @@ mod tests {
         update_registration(&path, &ours, true).unwrap();
         let original = fs::read(&path).unwrap();
         update_registration(&path, &ours, true).unwrap();
-        assert!(update_registration(&path, &other, true).is_err());
+        assert_eq!(
+            update_registration(&path, &other, true)
+                .unwrap_err()
+                .to_string(),
+            "conflicting Chrome host registration"
+        );
         assert!(update_registration(&path, &other, false).is_err());
         assert_eq!(fs::read(&path).unwrap(), original);
         update_registration(&path, &ours, false).unwrap();

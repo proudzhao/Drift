@@ -1,8 +1,10 @@
 #[cfg(windows)]
 use super::registry::Registration;
 #[cfg(target_os = "macos")]
-use super::{chrome_data_dir, matches_registration, update_registration};
-use super::{open_local, redirected, registration_path, Manifest};
+use super::{chrome_data_dir, update_registration};
+use super::{
+    open_local, read_registration, redirected, registration_path, stage_registration, Manifest,
+};
 use crate::chrome_video_setup::{Action, Files, SetupStatus};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -89,12 +91,66 @@ struct Setup {
     manifest: Manifest,
 }
 
+#[derive(PartialEq)]
+enum HostState {
+    Missing,
+    Registered,
+    Stale(PathBuf),
+}
+
 impl Setup {
-    fn registered(&self) -> io::Result<bool> {
+    fn host_state(&self) -> io::Result<HostState> {
         #[cfg(windows)]
-        return self.registry.status(&self.registration, &self.manifest);
+        let linked = self.registry.linked(&self.registration)?;
         #[cfg(target_os = "macos")]
-        matches_registration(&self.registration, &self.manifest)
+        let linked = true;
+        let Some(previous) = read_registration(&self.registration)? else {
+            return Ok(HostState::Missing);
+        };
+        if previous == self.manifest {
+            return Ok(if linked {
+                HostState::Registered
+            } else {
+                HostState::Missing
+            });
+        }
+        let old = &previous.path;
+        if previous != Manifest::new(old.clone())
+            || !old.is_absolute()
+            || old.file_name() != self.manifest.path.file_name()
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        #[cfg(windows)]
+        {
+            use std::path::{Component, Prefix};
+            match old.components().next() {
+                Some(Component::Prefix(prefix))
+                    if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)) =>
+                {
+                    ()
+                }
+                _ => return Err(io::ErrorKind::InvalidData.into()),
+            }
+        }
+        match fs::symlink_metadata(old) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                Ok(HostState::Stale(previous.path))
+            }
+            Err(error) => Err(error),
+            Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        }
+    }
+
+    fn repair(&self, expected: &HostState) -> io::Result<()> {
+        let staged = stage_registration(&self.registration, &self.manifest)?;
+        if !matches!(expected, HostState::Stale(_)) || self.host_state()? != *expected {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
+        staged.persist(&self.registration)?;
+        #[cfg(windows)]
+        self.register(true)?;
+        Ok(())
     }
 
     fn register(&self, install: bool) -> io::Result<()> {
@@ -107,9 +163,24 @@ impl Setup {
     }
 
     fn apply(&self, action: Action) -> Result<SetupStatus, String> {
-        let mut registered = self.registered().map_err(|_| {
-            "无法读取助手注册信息或与其他安装冲突。若移动过 Drift，请从原位置取消注册。"
+        let mut host = self.host_state().map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => {
+                "助手已由其他安装注册。请先从原位置取消注册，再重新检查。"
+            }
+            _ => "无法验证助手注册信息。请检查文件和读取权限后重试。",
         })?;
+        if matches!(action, Action::Repair) {
+            if !matches!(host, HostState::Stale(_)) {
+                return Err("注册状态已变化，请重新检查。".into());
+            }
+            self.repair(&host)
+                .map_err(|_| "无法重新注册助手，请重新检查。")?;
+            host = HostState::Registered;
+        } else if matches!(host, HostState::Stale(_))
+            && matches!(action, Action::Enable | Action::Unregister)
+        {
+            return Err("原应用已不在注册位置，请重新注册助手。".into());
+        }
         let assets: io::Result<Assets> = ASSETS
             .iter()
             .map(|name| {
@@ -135,12 +206,18 @@ impl Setup {
             }
         }
         if matches!(action, Action::Enable | Action::Unregister) {
-            registered = matches!(action, Action::Enable);
-            self.register(registered)
+            let install = matches!(action, Action::Enable);
+            self.register(install)
                 .map_err(|_| "无法更改 Chrome 助手注册，请检查权限和安装路径")?;
+            host = if install {
+                HostState::Registered
+            } else {
+                HostState::Missing
+            };
         }
         Ok(SetupStatus {
-            registered,
+            registered: host == HostState::Registered,
+            can_repair: matches!(host, HostState::Stale(_)),
             files,
             folder: self.folder.clone(),
         })
@@ -245,6 +322,56 @@ mod tests {
             #[cfg(windows)]
             registry: Registration::isolated(root),
             manifest: Manifest::new(root.join("Drift.app/Contents/MacOS/drift")),
+        }
+    }
+
+    #[test]
+    fn moved_app_requires_explicit_repair_and_preserves_extension() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut setup = fixture(temp.path());
+        setup.apply(Action::Enable).unwrap();
+        let original = fs::read(&setup.registration).unwrap();
+        setup.manifest.path = temp.path().join("new/drift");
+        let worker = setup.folder.join("worker.js");
+        fs::write(&worker, "custom").unwrap();
+        let status = setup.apply(Action::Status).unwrap();
+        assert!(status.can_repair && !status.registered);
+        assert!(setup.apply(Action::Enable).is_err());
+        assert!(setup.apply(Action::Unregister).is_err());
+        assert_eq!(fs::read(&setup.registration).unwrap(), original);
+        let status = setup.apply(Action::Repair).unwrap();
+        assert!(status.registered && !status.can_repair);
+        assert!(setup.apply(Action::Status).unwrap().registered);
+        assert_eq!(fs::read_to_string(worker).unwrap(), "custom");
+        assert!(setup.apply(Action::Repair).is_err());
+        setup.apply(Action::Unregister).unwrap();
+    }
+
+    #[test]
+    fn repair_rechecks_old_target_and_rejects_foreign_or_invalid_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let setup = fixture(temp.path());
+        let old = temp.path().join("drift");
+        fs::create_dir_all(setup.registration.parent().unwrap()).unwrap();
+        let mut previous = Manifest::new(old.clone());
+        let original = serde_json::to_vec(&previous).unwrap();
+        fs::write(&setup.registration, &original).unwrap();
+        let stale = setup.host_state().unwrap();
+        fs::write(&old, "still installed").unwrap();
+        assert!(setup.repair(&stale).is_err());
+        assert!(setup.apply(Action::Repair).is_err());
+        assert_eq!(fs::read(&setup.registration).unwrap(), original);
+        fs::remove_file(old).unwrap();
+        previous.allowed_origins.clear();
+        for bytes in [
+            serde_json::to_vec(&previous).unwrap(),
+            b"invalid".to_vec(),
+            vec![0; 8193],
+        ] {
+            fs::write(&setup.registration, &bytes).unwrap();
+            assert!(setup.apply(Action::Status).is_err());
+            assert!(setup.apply(Action::Repair).is_err());
+            assert_eq!(fs::read(&setup.registration).unwrap(), bytes);
         }
     }
 

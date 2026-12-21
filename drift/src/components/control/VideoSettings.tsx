@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Button } from "../ui";
 import { SettingsPage, SettingsRow, SettingsSection, StatusBanner, StatusDot } from "./settings-ui";
 
-type Action = "status" | "enable" | "openFolder" | "unregister";
+type Action = "status" | "enable" | "repair" | "openFolder" | "unregister";
 type Setup = {
   registered: boolean;
+  canRepair: boolean;
   files: "missing" | "ready" | "outdated" | "conflict" | "unavailable";
   folder: string;
 };
@@ -50,10 +51,13 @@ export function VideoSettings() {
         setNotice(state?.registered
           ? "扩展文件已更新。请在 Chrome 中重新加载扩展。"
           : "助手已注册。请在 Chrome 中加载扩展，已加载过则点击重新加载。");
+      } else if (action === "repair") {
+        setNotice("助手已重新注册到当前 Drift，扩展文件未更改。");
       } else if (action === "unregister") {
         setNotice("助手已取消注册。扩展文件已保留，如需移除扩展请在 Chrome 中操作。");
       }
     } catch (reason) {
+      if (action === "status" || action === "repair") setState(undefined);
       setError(String(reason));
     } finally {
       setPending(null);
@@ -96,8 +100,12 @@ export function VideoSettings() {
           <SettingsSection title="1 · 准备 Chrome 助手" actions={error ? null : refresh}>
             <SettingsRow
               label="本机助手"
-              description={<StatusDot label={state.registered ? "已注册" : "未注册"} tone={state.registered ? "success" : "neutral"} />}
-              control={state.registered ? (
+              description={state.canRepair ? "原位置找不到 Drift。重新注册后，Chrome 将使用当前应用。" : (
+                <StatusDot label={state.registered ? "已注册" : "未注册"} tone={state.registered ? "success" : "neutral"} />
+              )}
+              control={state.canRepair ? (
+                <Button disabled={busy} onClick={() => perform("repair")} size="sm" variant="primary">重新注册助手</Button>
+              ) : state.registered ? (
                 <Button disabled={busy} onClick={() => perform("unregister")} size="sm">取消注册</Button>
               ) : (
                 <Button disabled={busy || blocked} onClick={() => perform("enable")} size="sm" variant="primary">启用助手</Button>

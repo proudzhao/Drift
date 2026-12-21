@@ -69,7 +69,14 @@ fn desktop_context() -> tauri::Context<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(all(
+        any(target_os = "macos", windows),
+        any(not(debug_assertions), feature = "chrome-video-probe")
+    ))]
+    let builder = builder.manage(chrome_video_host::OverlayReceiver::default());
+
+    let app = builder
         .manage(bilibili::room_manager::RoomConnectionManager::default())
         .manage(bilibili::filter_runtime::FilterRuntimeState::default())
         .manage(bilibili::send::SendDanmakuState::default())
@@ -79,16 +86,17 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            logging::init(app.handle())?;
-            #[cfg(all(
-                any(target_os = "macos", windows),
-                any(not(debug_assertions), feature = "chrome-video-probe")
-            ))]
-            app.manage(chrome_video_host::OverlayReceiver::default());
+            tracing::info!(target: "drift::app", "startup windows created");
             tracing::debug!(target: "drift::update", "tauri updater plugin initialized");
-            bilibili::recording::setup(app)?;
-            window_control::setup(app)?;
-            tray::setup(app)?;
+            bilibili::recording::setup(app).inspect_err(|_| {
+                tracing::error!(target: "drift::app", "recording setup failed");
+            })?;
+            window_control::setup(app).inspect_err(|_| {
+                tracing::error!(target: "drift::app", "window or shortcut setup failed");
+            })?;
+            tray::setup(app).inspect_err(|_| {
+                tracing::error!(target: "drift::app", "tray setup failed");
+            })?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -156,6 +164,11 @@ pub fn run() {
             update_check::get_app_version,
             open_help_window
         ])
-        .run(desktop_context())
-        .expect("error while running tauri application");
+        .build(desktop_context())
+        .expect("error while building tauri application");
+    if let Err(error) = logging::init(app.handle()) {
+        eprintln!("Drift: {error}");
+    }
+    tracing::info!(target: "drift::app", "starting desktop windows");
+    app.run(|_, _| {});
 }

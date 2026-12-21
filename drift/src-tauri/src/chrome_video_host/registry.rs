@@ -44,7 +44,7 @@ impl Registration {
         }
     }
 
-    pub(super) fn status(&self, path: &Path, manifest: &Manifest) -> io::Result<bool> {
+    pub(super) fn linked(&self, path: &Path) -> io::Result<bool> {
         match fs::symlink_metadata(path.parent().unwrap()) {
             Ok(info) if redirected(&info) || !info.is_dir() => {
                 return Err(io::ErrorKind::InvalidData.into())
@@ -52,8 +52,12 @@ impl Registration {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => (),
         }
-        let file = matches_registration(path, manifest)?;
-        Ok(self.key(path, 0)?.is_some() && file)
+        Ok(self.key(path, 0)?.is_some())
+    }
+
+    fn status(&self, path: &Path, manifest: &Manifest) -> io::Result<bool> {
+        let linked = self.linked(path)?;
+        Ok(matches_registration(path, manifest)? && linked)
     }
 
     pub(super) fn update(&self, path: &Path, manifest: &Manifest, install: bool) -> io::Result<()> {

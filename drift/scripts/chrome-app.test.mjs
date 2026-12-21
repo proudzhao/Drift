@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,6 +28,29 @@ test('Windows release host rejects other origins and returns a framed error when
   assert.equal(status, 0);
   assert.equal(stdout.readUInt32LE(), stdout.length - 4);
   assert.deepEqual(JSON.parse(stdout.subarray(4)), { kind: 'receiver-unavailable' });
+});
+
+test('Windows desktop reaches tray setup and survives the first 8 seconds', {
+  skip: process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true',
+  timeout: 15000,
+}, async context => {
+  const logs = join(process.env.LOCALAPPDATA, 'com.proudzhao.drift', 'logs');
+  const readLogs = () => existsSync(logs) ? readdirSync(logs).sort()
+    .filter(file => file.startsWith('drift.log.'))
+    .map(file => readFileSync(join(logs, file), 'utf8')).join('') : '';
+  const offset = readLogs().length;
+  const child = spawn(join(root, 'target/release/drift.exe'), [], { stdio: 'ignore' });
+  const exited = once(child, 'exit');
+  const timer = setTimeout(() => child.kill(), 8000);
+  context.after(() => {
+    clearTimeout(timer);
+    if (child.exitCode === null && !child.killed) child.kill();
+  });
+  const [code] = await exited;
+  assert.ok(child.killed, `Drift exited during startup (code ${code})`);
+  const output = readLogs().slice(offset);
+  assert.ok(output.includes('startup windows created'), 'Startup did not finish creating windows');
+  assert.ok(output.includes('tray initialized'), 'Startup did not reach the tray');
 });
 
 test('macOS release app ships the extension and registers only its own host', {

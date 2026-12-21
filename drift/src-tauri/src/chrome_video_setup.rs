@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum Action {
     Status,
     Enable,
+    Repair,
     OpenFolder,
     Unregister,
 }
@@ -30,6 +31,7 @@ pub(crate) enum Files {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SetupStatus {
     pub registered: bool,
+    pub can_repair: bool,
     pub files: Files,
     pub folder: std::path::PathBuf,
 }

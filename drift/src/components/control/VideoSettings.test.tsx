@@ -8,6 +8,38 @@ afterEach(clearMocks);
 
 const folder = "/tmp/drift-test/Library/Application Support/com.proudzhao.drift/chrome-extension";
 
+test("only repairs a stale registration after an explicit click", async () => {
+  const user = userEvent.setup();
+  const actions: string[] = [];
+  mockIPC((_, payload) => {
+    const { action } = payload as { action: string };
+    actions.push(action);
+    return { folder, registered: action === "repair", canRepair: action === "status", files: "ready" };
+  });
+  render(<VideoSettings />);
+  const repair = await screen.findByRole("button", { name: "重新注册助手" });
+  expect(screen.getByText(/原位置找不到 Drift/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "启用助手" })).toBeNull();
+  expect(actions).toEqual(["status"]);
+  await user.click(repair);
+  expect(await screen.findByText("已注册")).toBeVisible();
+  expect(screen.getByText(/扩展文件未更改/)).toBeVisible();
+  expect(actions).toEqual(["status", "repair"]);
+});
+
+test("requires a fresh check if the previous installation returns", async () => {
+  const user = userEvent.setup();
+  mockIPC((_, payload) => {
+    if ((payload as { action: string }).action === "repair") throw new Error("安装冲突");
+    return { folder, registered: false, canRepair: true, files: "ready" };
+  });
+  render(<VideoSettings />);
+  await user.click(await screen.findByRole("button", { name: "重新注册助手" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("安装冲突");
+  expect(screen.queryByRole("button", { name: "重新注册助手" })).toBeNull();
+  expect(screen.getByRole("button", { name: "重新检查" })).toBeEnabled();
+});
+
 test("registers, opens and unregisters without claiming Chrome has loaded the extension", async () => {
   const user = userEvent.setup();
   const actions: string[] = [];
