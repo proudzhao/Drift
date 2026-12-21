@@ -225,3 +225,67 @@ test("invalid initial snapshot ends readiness and drains buffered batches safely
   expect(screen.queryByText("buffered-stale")).not.toBeInTheDocument();
   expect(screen.getByText("fresh-after-invalid")).toBeInTheDocument();
 });
+
+test.each([
+  ["horizontal", "disconnected"],
+  ["vertical", "unavailable"],
+] as const)("restores %s live display after video %s without replay", async (messageFlow, endStatus) => {
+  const snapshot = deferred<unknown>();
+  installIPC(snapshot.promise, {
+    ...DEFAULT_APP_CONFIG,
+    appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow, scrollDuration: 12 },
+  });
+  const { container } = render(<App />);
+  await waitForMainListeners();
+  expect(eventMock.handlers.has("video-danmaku-frame")).toBe(true);
+  vi.useFakeTimers();
+  await act(async () => snapshot.resolve([connected("s1", 6)]));
+  await emitEvent("bilibili-online-rank-count", { sessionId: "s1", roomId: 6, count: 10 });
+  await emitEvent("danmaku-messages", batch("s1", 6, "before-video"));
+  await flushHorizontalScheduler();
+  expect(screen.getByText("before-video")).toBeInTheDocument();
+  await emitEvent("danmaku-messages", batch("s1", 6, "queued-before-video"));
+
+  const videoFrame = { sequence: 1, revision: 1, positionMs: 1000, rate: 1, status: "playing", due: [] };
+  await emitEvent("video-danmaku-frame", {
+    ...videoFrame,
+    due: [{ positionMs: 1000, text: "video-text" }],
+  });
+  expect(screen.getByText("video-text").closest<HTMLElement>(".danmaku")?.style.animationDuration).toBe("12s");
+  expect(screen.queryByText("before-video")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("直播间同接数")).not.toBeInTheDocument();
+  await emitEvent("bilibili-online-rank-count", { sessionId: "s1", roomId: 6, count: 11 });
+  await emitEvent("video-danmaku-frame", { ...videoFrame, sequence: 2, status: "paused" });
+  expect(container.querySelector(".danmaku-stage")).toHaveAttribute("data-video-status", "paused");
+  expect(screen.getByText("video-text")).toBeInTheDocument();
+  await emitEvent("danmaku-messages", batch("s1", 6, "during-video"));
+  await flushHorizontalScheduler();
+  expect(screen.queryByText("during-video")).not.toBeInTheDocument();
+
+  await emitEvent("video-danmaku-frame", { ...videoFrame, sequence: 3, revision: 2, status: endStatus });
+  expect(screen.queryByText("video-text")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("直播间同接数")).toHaveTextContent("11");
+  await emitEvent("danmaku-messages", batch("s1", 6, "new-live"));
+  await flushHorizontalScheduler();
+  expect(screen.getByText("new-live")).toBeInTheDocument();
+  expect(screen.queryByText("queued-before-video")).not.toBeInTheDocument();
+  expect(screen.queryByText("during-video")).not.toBeInTheDocument();
+});
+
+test("live batches buffered during video follow do not display after room readiness", async () => {
+  const snapshot = deferred<unknown>();
+  installIPC(snapshot.promise);
+  render(<App />);
+  await waitForMainListeners();
+  vi.useFakeTimers();
+  const videoFrame = { sequence: 1, revision: 1, positionMs: 0, rate: 1, status: "waiting", due: [] };
+  await emitEvent("video-danmaku-frame", videoFrame);
+  await emitEvent("danmaku-messages", batch("s1", 6, "buffered-during-video"));
+  await emitEvent("video-danmaku-frame", { ...videoFrame, sequence: 2, revision: 2, status: "disconnected" });
+  await act(async () => snapshot.resolve([connected("s1", 6)]));
+  await flushHorizontalScheduler();
+  expect(screen.queryByText("buffered-during-video")).not.toBeInTheDocument();
+  await emitEvent("danmaku-messages", batch("s1", 6, "live-after-ready"));
+  await flushHorizontalScheduler();
+  expect(screen.getByText("live-after-ready")).toBeInTheDocument();
+});

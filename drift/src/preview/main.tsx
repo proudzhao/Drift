@@ -15,7 +15,19 @@ import { ThemeScenarioScope } from "./ThemeScenarioScope";
 import "../styles/tailwind.css";
 import "../App.css";
 
+const videoPreview = { registered: false, files: "missing", folder: "~/Library/Application Support/com.proudzhao.drift/chrome-extension" };
+
 mockIPC((command, payload) => {
+  if (command === "chrome_video_setup") {
+    const { action } = payload as { action: string };
+    if (action === "enable") {
+      videoPreview.registered = true;
+      videoPreview.files = "ready";
+    }
+    if (action === "unregister") videoPreview.registered = false;
+    if (action === "openFolder") throw new Error("浏览器预览无法打开本机目录");
+    return { ...videoPreview };
+  }
   if (command === "plugin:app|set_app_theme") return null;
   if (command === "auth_get_status") return { isLoggedIn: false };
   if (command === "get_bilibili_room_sessions") return [];

@@ -1,0 +1,66 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test } from "vitest";
+import { VideoSettings } from "./VideoSettings";
+
+afterEach(clearMocks);
+
+const folder = "/tmp/drift-test/Library/Application Support/com.proudzhao.drift/chrome-extension";
+
+test("registers, opens and unregisters without claiming Chrome has loaded the extension", async () => {
+  const user = userEvent.setup();
+  const actions: string[] = [];
+  mockIPC((command, payload) => {
+    expect(command).toBe("chrome_video_setup");
+    const { action } = payload as { action: string };
+    actions.push(action);
+    return { folder, registered: action === "enable" || action === "openFolder", files: action === "status" ? "missing" : "ready" };
+  });
+  render(<VideoSettings />);
+  expect(await screen.findByText("未注册")).toBeVisible();
+  expect(screen.getByRole("button", { name: "打开扩展目录" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "启用助手" }));
+  expect(await screen.findByText("已注册")).toBeVisible();
+  expect(screen.getByText(/扩展是否已加载请在 Chrome 中确认/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "复制路径" }));
+  expect(await navigator.clipboard.readText()).toBe(folder);
+  await user.click(screen.getByRole("button", { name: "打开扩展目录" }));
+  await user.click(screen.getByRole("button", { name: "取消注册" }));
+  expect(await screen.findByText("未注册")).toBeVisible();
+  expect(screen.getByText("已就绪")).toBeVisible();
+  expect(actions).toEqual(["status", "enable", "openFolder", "unregister"]);
+});
+
+test("allows a registered user to update files and prompts for a browser reload", async () => {
+  const user = userEvent.setup();
+  mockIPC((_, payload) => ({
+    folder, registered: true, files: (payload as {action: string}).action === "enable" ? "ready" : "outdated",
+  }));
+  render(<VideoSettings />);
+  await user.click(await screen.findByRole("button", { name: "更新扩展文件" }));
+  expect(await screen.findByText(/请在 Chrome 中重新加载扩展/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "打开扩展目录" })).toBeEnabled();
+});
+
+test("does not offer to overwrite conflicting files", async () => {
+  mockIPC(() => ({ folder, registered: false, files: "conflict" }));
+  render(<VideoSettings />);
+  expect(await screen.findByRole("button", { name: "启用助手" })).toBeDisabled();
+  expect(screen.getByText(/请先备份/)).toBeVisible();
+});
+
+test("can retry failed checks and does not offer setup on unsupported builds", async () => {
+  const user = userEvent.setup();
+  let failed = false;
+  mockIPC(() => {
+    if (failed) return null;
+    failed = true;
+    throw new Error("注册冲突");
+  });
+  render(<VideoSettings />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("注册冲突");
+  await user.click(screen.getByRole("button", { name: "重新检查" }));
+  expect(await screen.findByText("当前版本不支持视频弹幕")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "启用助手" })).toBeNull();
+});

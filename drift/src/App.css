@@ -106,6 +106,10 @@ button {
   top: 22px;
 }
 
+.danmaku-stage[data-video-status]:not([data-video-status="playing"]) .danmaku {
+  animation-play-state: paused;
+}
+
 /* Runtime danmaku styles stay here: animation, CSS variables, inline emotes, and message-type effects are not Tailwind-owned. */
 .danmaku {
   position: absolute;

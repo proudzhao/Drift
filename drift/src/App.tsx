@@ -18,6 +18,7 @@ import {
   type OverlayResizeDirection,
 } from "./components/OverlayEditWorkspace";
 import { SendDanmakuWindow } from "./components/SendDanmakuWindow";
+import { useVideoDanmaku } from "./hooks/useVideoDanmaku";
 import { useDanmakuRuntime } from "./hooks/useDanmakuRuntime";
 import { useOnlineRankCounts } from "./hooks/useOnlineRankCounts";
 import { useRoomSessions } from "./hooks/useRoomSessions";
@@ -30,8 +31,8 @@ import {
 import type { DanmakuRoomBatch } from "./types/roomSession";
 import type { VerticalFlowStatus } from "./types/verticalFlow";
 import {
+  calcDensityLimits,
   calculateTrackCount,
-  MIN_TRACK_COUNT,
 } from "./utils/danmakuRuntime";
 import { classNames } from "./utils/classNames";
 import {
@@ -92,7 +93,7 @@ function App() {
   const [isClickThrough, setIsClickThrough] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
-  const [trackCount, setTrackCount] = useState(MIN_TRACK_COUNT);
+  const [windowHeight, setWindowHeight] = useState(0);
   const [config, setConfig] = useState<AppConfig>(createInitialConfig);
   const { isInitialReady: roomSessionsReady, sessions: roomSessions } = useRoomSessions({
     enabled: windowLabel === "main",
@@ -101,7 +102,8 @@ function App() {
     enabled: windowLabel === "main",
     roomSessions,
   });
-  const hasOnlineRankCounts = onlineRankCounts.length > 0;
+  const trackCount = calculateTrackCount(windowHeight, onlineRankCounts.length > 0);
+  const videoTrackCount = calculateTrackCount(windowHeight, false);
   const {
     enqueueLiveBatch,
     handleMockRateChange,
@@ -122,6 +124,8 @@ function App() {
     triggerMockBurst,
     verticalFlowStatus,
     verticalItems,
+    setVideoFollowing,
+    videoFollowing,
   } = useDanmakuRuntime({
     config,
     roomSessions,
@@ -129,6 +133,20 @@ function App() {
     trackCount,
     windowLabel,
   });
+  const videoDensity = calcDensityLimits(config.appearance.density, videoTrackCount);
+  const video = useVideoDanmaku({
+    enabled: windowLabel === "main",
+    command: "start_video_danmaku_overlay",
+    onFollowingChange: setVideoFollowing,
+    settings: {
+      trackCount: videoTrackCount,
+      maxItems: videoDensity.maxItems,
+      perFrame: videoDensity.perFlush,
+      fontSize: config.appearance.fontSize,
+      duration: config.appearance.scrollDuration,
+    },
+  });
+  const hasOnlineRankCounts = !videoFollowing && onlineRankCounts.length > 0;
   const verticalFlowStatusRef = useRef(
     selectSafeVerticalFlowStatus(verticalFlowStatus),
   );
@@ -319,13 +337,13 @@ function App() {
     }
 
     function updateTrackCount() {
-      setTrackCount(calculateTrackCount(window.innerHeight, hasOnlineRankCounts));
+      setWindowHeight(window.innerHeight);
     }
 
     updateTrackCount();
     window.addEventListener("resize", updateTrackCount);
     return () => window.removeEventListener("resize", updateTrackCount);
-  }, [hasOnlineRankCounts, windowLabel]);
+  }, [windowLabel]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -388,14 +406,24 @@ function App() {
         } as CSSProperties
       }
     >
-      <OnlineRankCountOverlay items={onlineRankCounts} />
+      {!videoFollowing && <OnlineRankCountOverlay items={onlineRankCounts} />}
       <div
+        data-video-status={videoFollowing ? video.status : undefined}
         className={classNames(
           "danmaku-stage",
           hasOnlineRankCounts && "has-online-rank-counts",
         )}
       >
-        {messageFlow === "vertical" ? (
+        {videoFollowing ? (
+          <DanmakuOverlay
+            key="video"
+            items={video.items}
+            onItemDone={video.removeItem}
+            showEmotes={false}
+            showUsername={false}
+            trackCount={videoTrackCount}
+          />
+        ) : messageFlow === "vertical" ? (
           <VerticalChatOverlay
             items={verticalItems}
             onItemsPruned={pruneVerticalItems}

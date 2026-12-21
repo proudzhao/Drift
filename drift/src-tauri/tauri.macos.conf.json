@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": {
+      "../chrome-extension/local/manifest.json": "chrome-extension/manifest.json",
+      "../chrome-extension/local/host.js": "chrome-extension/host.js",
+      "../chrome-extension/worker.js": "chrome-extension/worker.js",
+      "../chrome-extension/capture.js": "chrome-extension/capture.js",
+      "../chrome-extension/store-icon-128.png": "chrome-extension/store-icon-128.png"
+    }
+  }
+}

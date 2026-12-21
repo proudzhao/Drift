@@ -1,0 +1,58 @@
+.video-preview {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #10181f;
+  color: #ddedf0;
+}
+
+.video-preview-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  height: 33px;
+  border-bottom: 1px solid #273e48;
+  background: #15232d;
+  font-size: 12px;
+}
+
+.video-preview-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #839aa5;
+  border-radius: 50%;
+}
+
+.video-preview[data-status="playing"] .video-preview-status::before {
+  background: #5bddcc;
+}
+
+.video-preview[data-status="paused"] .video-preview-status::before,
+.video-preview[data-status="buffering"] .video-preview-status::before {
+  background: #e9b875;
+}
+
+.video-preview-stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: radial-gradient(ellipse at top, #1d303c, #10181f 80%);
+}
+
+.video-preview-stage > section {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.video-preview .danmaku {
+  left: 100%;
+  animation-play-state: paused;
+}
+
+.video-preview[data-status="playing"] .danmaku {
+  animation-play-state: running;
+}

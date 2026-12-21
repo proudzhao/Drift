@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -136,6 +137,8 @@ export type UseDanmakuRuntimeResult = {
   pruneVerticalItems: (itemIds: string[]) => void;
   removeDanmakuItem: (itemId: string) => void;
   roomSources: RoomSourceOption[];
+  setVideoFollowing: (following: boolean) => void;
+  videoFollowing: boolean;
   setShowStats: Dispatch<SetStateAction<boolean>>;
   setShowHistory: Dispatch<SetStateAction<boolean>>;
   showHistory: boolean;
@@ -170,7 +173,10 @@ export function useDanmakuRuntime({
   }
   const roomSessionsReadyRef = useRef(roomSessionsReady);
   const hadNetworkActiveSessionRef = useRef(false);
-  const bufferedBatchesRef = useRef<DanmakuRoomBatch[]>([]);
+  const bufferedBatchesRef = useRef<{ batch: DanmakuRoomBatch; displayEpoch: number }[]>([]);
+  const displayEpochRef = useRef(0);
+  const videoFollowingRef = useRef(false);
+  const [videoFollowing, setVideoFollowingState] = useState(false);
   const pausedRulesBySessionRef = useRef(new Map<string, Set<string>>());
   const roomSourcesRef = useRef(new Map<number, RoomSourceOption>());
   const displaySequenceRef = useRef(0);
@@ -207,20 +213,31 @@ export function useDanmakuRuntime({
     active:
       windowLabel === "main" &&
       messageFlow === "vertical" &&
+      !videoFollowing &&
       (hasLiveSource || mock.active),
     density: config.appearance.density,
     policy: config.appearance.verticalOverflowPolicy,
   });
   const verticalItems = verticalRuntime.items;
 
-  function clearHorizontalDisplayState() {
+  const clearHorizontalDisplayState = useCallback(() => {
     pendingMessagesRef.current = [];
     priorityMessagesRef.current = [];
     laneAvailableAtRef.current = [];
     sequenceRef.current = 0;
     liveItemsRef.current = [];
     setLiveItems([]);
-  }
+  }, []);
+
+  const clearVerticalDisplayState = verticalRuntime.clear;
+  const setVideoFollowing = useCallback((following: boolean) => {
+    if (videoFollowingRef.current === following) return;
+    videoFollowingRef.current = following;
+    displayEpochRef.current += 1;
+    clearHorizontalDisplayState();
+    clearVerticalDisplayState();
+    setVideoFollowingState(following);
+  }, [clearHorizontalDisplayState, clearVerticalDisplayState]);
 
   function clearLiveMessageState() {
     clearHorizontalDisplayState();
@@ -434,7 +451,7 @@ export function useDanmakuRuntime({
     }
   }
 
-  function acceptLiveBatch(batch: DanmakuRoomBatch) {
+  function acceptLiveBatch(batch: DanmakuRoomBatch, mayDisplay = true) {
     const session = sessionsRef.current.get(batch.sessionId);
     if (
       !session ||
@@ -464,6 +481,7 @@ export function useDanmakuRuntime({
         sourceAnchorName: batch.anchorName,
         sourceFanMedalName: batch.fanMedalName,
       })),
+      mayDisplay,
     );
   }
 
@@ -472,7 +490,7 @@ export function useDanmakuRuntime({
       if (bufferedBatchesRef.current.length >= 64) {
         bufferedBatchesRef.current.shift();
       }
-      bufferedBatchesRef.current.push(batch);
+      bufferedBatchesRef.current.push({ batch, displayEpoch: displayEpochRef.current });
       return;
     }
     acceptLiveBatch(batch);
@@ -486,7 +504,7 @@ export function useDanmakuRuntime({
     enqueueMessages(messages);
   }
 
-  function acceptMessages(messages: SourcedLiveMessage[]) {
+  function acceptMessages(messages: SourcedLiveMessage[], mayDisplay = true) {
     const displayMessages = filterMessages(messages);
     if (displayMessages.length === 0) {
       return;
@@ -495,7 +513,9 @@ export function useDanmakuRuntime({
     registerRoomSources(displayMessages);
     pushToHistory(displayMessages);
     pushToStats(displayMessages);
-    routeToDisplayScheduler(displayMessages);
+    if (mayDisplay && !videoFollowingRef.current) {
+      routeToDisplayScheduler(displayMessages);
+    }
   }
 
   function removeDanmakuItem(itemId: string) {
@@ -562,8 +582,8 @@ export function useDanmakuRuntime({
       return;
     }
     const batches = bufferedBatchesRef.current.splice(0);
-    for (const batch of batches) {
-      acceptLiveBatch(batch);
+    for (const { batch, displayEpoch } of batches) {
+      acceptLiveBatch(batch, displayEpoch === displayEpochRef.current);
     }
   }, [roomSessions, roomSessionsReady]);
 
@@ -582,6 +602,7 @@ export function useDanmakuRuntime({
     if (
       windowLabel !== "main" ||
       messageFlow !== "horizontal" ||
+      videoFollowing ||
       (!hasLiveSource && !mock.active)
     ) {
       return;
@@ -590,6 +611,7 @@ export function useDanmakuRuntime({
     ensureLaneAvailability(laneAvailableAtRef.current, trackCount);
 
     const interval = window.setInterval(() => {
+      if (videoFollowingRef.current) return;
       ensureLaneAvailability(laneAvailableAtRef.current, trackCount);
       const now = Date.now();
       dropExpiredPendingMessages(now);
@@ -700,6 +722,7 @@ export function useDanmakuRuntime({
     trackCount,
     windowLabel,
     messageFlow,
+    videoFollowing,
     hasLiveSource,
     mock.active,
   ]);
@@ -775,5 +798,7 @@ export function useDanmakuRuntime({
     triggerMockBurst,
     verticalFlowStatus: verticalRuntime.status,
     verticalItems,
+    setVideoFollowing,
+    videoFollowing,
   };
 }

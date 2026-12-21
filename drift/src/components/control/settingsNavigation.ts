@@ -5,12 +5,14 @@ import {
   Keyboard,
   ListFilter,
   MessagesSquare,
+  MonitorPlay,
   RadioTower,
   type LucideIcon,
 } from "lucide-react";
 
 export type SettingsTab =
   | "room"
+  | "video"
   | "account"
   | "display"
   | "filter"
@@ -34,6 +36,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     label: "连接",
     items: [
       { id: "room", label: "直播间", icon: RadioTower },
+      { id: "video", label: "视频弹幕", icon: MonitorPlay },
       { id: "account", label: "账号", icon: CircleUserRound },
     ],
   },

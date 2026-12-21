@@ -1,12 +1,46 @@
 mod app_config;
 mod bilibili;
+#[cfg(all(
+    target_os = "macos",
+    any(not(debug_assertions), feature = "chrome-video-probe")
+))]
+#[doc(hidden)]
+pub mod chrome_video_host;
+mod chrome_video_setup;
 mod logging;
 mod system_fonts;
 mod tray;
 mod update_check;
+#[cfg(any(
+    test,
+    all(
+        target_os = "macos",
+        any(not(debug_assertions), feature = "chrome-video-probe")
+    )
+))]
+mod video_danmaku;
+#[cfg(all(
+    target_os = "macos",
+    any(not(debug_assertions), feature = "chrome-video-probe")
+))]
+#[doc(hidden)]
+pub mod video_probe;
 mod window_control;
 
 use tauri::Manager;
+
+#[tauri::command]
+fn start_video_danmaku_overlay(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("not-main-window");
+    }
+    #[cfg(all(
+        target_os = "macos",
+        any(not(debug_assertions), feature = "chrome-video-probe")
+    ))]
+    chrome_video_host::start_overlay(window)?;
+    Ok(())
+}
 
 #[tauri::command]
 fn set_click_through(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
@@ -29,6 +63,10 @@ async fn open_help_window(app: tauri::AppHandle) {
             .build();
 }
 
+fn desktop_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -42,6 +80,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             logging::init(app.handle())?;
+            #[cfg(all(
+                target_os = "macos",
+                any(not(debug_assertions), feature = "chrome-video-probe")
+            ))]
+            app.manage(chrome_video_host::OverlayReceiver::default());
             tracing::debug!(target: "drift::update", "tauri updater plugin initialized");
             bilibili::recording::setup(app)?;
             window_control::setup(app)?;
@@ -77,6 +120,8 @@ pub fn run() {
             logging::export_diagnostics,
             system_fonts::list_system_fonts,
             set_click_through,
+            start_video_danmaku_overlay,
+            chrome_video_setup::chrome_video_setup,
             tray::hide_window,
             tray::show_window,
             window_control::set_edit_mode,
@@ -111,6 +156,6 @@ pub fn run() {
             update_check::get_app_version,
             open_help_window
         ])
-        .run(tauri::generate_context!())
+        .run(desktop_context())
         .expect("error while running tauri application");
 }

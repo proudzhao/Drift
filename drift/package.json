@@ -15,6 +15,9 @@
     "test:tauri-capability": "node --test scripts/tauri-capability.test.ts",
     "test:updater-script": "node --test scripts/updater-test.test.mjs",
     "updater:test": "node scripts/updater-test.mjs",
+    "chrome:package": "node scripts/package-chrome-extension.mjs",
+    "test:chrome-local": "node --test scripts/chrome-local.test.mjs",
+    "test:chrome-app": "node --test scripts/chrome-app.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

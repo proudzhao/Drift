@@ -23,6 +23,7 @@ import { FilterSettings } from "./FilterSettings";
 import { RoomSettings } from "./RoomSettings";
 import type { SettingsTab } from "./settingsNavigation";
 import { ShortcutSettings } from "./ShortcutSettings";
+import { VideoSettings } from "./VideoSettings";
 
 type ControlPanelProps = {
   config: AppConfig;
@@ -266,6 +267,7 @@ export function ControlPanel({
           />
         ) : null}
 
+        {activeTab === "video" ? <VideoSettings /> : null}
         {activeTab === "display" ? (
           <DisplaySettings
             appearance={config.appearance}
