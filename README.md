@@ -5,6 +5,14 @@
 <h1 align="center">Drift</h1>
 
 <p align="center">
+  <a href="https://github.com/proudzhao/Drift/releases/latest"><img alt="最新正式版" src="https://img.shields.io/github/v/release/proudzhao/Drift?style=plastic&amp;logo=github&amp;logoColor=white&amp;color=0d9488" /></a>
+  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-0077a8?style=plastic" /></a>
+  <a href="#下载安装"><img alt="macOS：Apple Silicon 和 Intel" src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%2B%20Intel-222222?style=plastic&amp;logo=apple&amp;logoColor=white" /></a>
+  <a href="#下载安装"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078d4?style=plastic" /></a>
+  <a href="#视频弹幕"><img alt="视频弹幕：Chrome 106 或更高版本" src="https://img.shields.io/badge/Chrome-106%2B-26834a?style=plastic&amp;logo=googlechrome&amp;logoColor=white" /></a>
+</p>
+
+<p align="center">
   让 B 站弹幕飘过桌面。最多同时看 5 个直播间，也能跟随 Chrome 里的视频进度。
 </p>
 
@@ -18,13 +26,13 @@
 
 ## 下载安装
 
-按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v0.9.3)。
+按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.1.1)。
 
 | 系统 | 直接下载 | 安装方式 |
 | --- | --- | --- |
-| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-windows-x64.msi) | 二选一，运行安装程序。 |
-| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
-| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v0.9.3/drift-0.9.3-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-windows-x64.msi) | 二选一，运行安装程序。 |
+| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
 
 **Chrome 扩展已随应用打包**，无需另下插件或编译源码。只看直播弹幕可以跳过扩展设置。
 
@@ -70,9 +78,13 @@
 
 ## 观看直播弹幕
 
-在 Drift 的「设置 → 连接 → 直播间」中输入房间号，点击「连接」。常看的房间可以保存并分组，勾选后点击「连接已选房间」，最多同时连接 5 个。
+在 Drift 的「设置 → 连接 → 直播间」中输入房间号，点击「连接」。常看的房间可以保存并分组。
 
-<img src="assets/settings.png" alt="直播间设置：输入房间号、连接常用直播间或开启本地记录" width="720" />
+「常用直播间」会显示主播头像、直播标题和开播状态。停留在直播间页面时，状态每分钟自动刷新一次，也可以点击搜索框旁的刷新按钮。
+
+要同时看多个直播间，点击「多选」，勾选房间后点击「连接已选房间」，最多同时连接 5 个。
+
+<img src="assets/settings.png" alt="直播间设置：常用直播间列表显示主播头像、直播标题、开播状态和连接状态" width="720" />
 
 **编辑模式**下，拖动窗口调整位置，拖动四角改变大小。底部工具栏可以查看弹幕历史和统计。
 
