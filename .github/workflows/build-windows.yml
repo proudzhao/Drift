@@ -42,14 +42,17 @@ jobs:
           projectPath: drift
           args: --bundles nsis,msi --no-sign
 
-      - name: Test Windows Chrome host entry point
+      - name: Test Windows Chrome host and desktop startup
+        id: smoke
         run: npm run test:chrome-app
         working-directory: drift
 
       - name: Upload Windows installers
+        if: ${{ !cancelled() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
         uses: actions/upload-artifact@v4
         with:
-          name: drift-windows-installers
+          name: ${{ steps.smoke.outcome == 'success' && 'drift-windows-installers' || 'drift-windows-diagnostic-only' }}
+          if-no-files-found: error
           path: |
             drift/src-tauri/target/release/bundle/msi/*.msi
             drift/src-tauri/target/release/bundle/nsis/*.exe

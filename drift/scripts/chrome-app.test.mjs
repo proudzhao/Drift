@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../src-tauri/', import.meta.url));
@@ -30,27 +31,60 @@ test('Windows release host rejects other origins and returns a framed error when
   assert.deepEqual(JSON.parse(stdout.subarray(4)), { kind: 'receiver-unavailable' });
 });
 
+const startupMarkers = [
+  'logging initialized', 'starting desktop windows', 'startup windows created',
+  'recording setup failed', 'window or shortcut setup failed', 'tray setup failed', 'tray initialized',
+];
+
+function startupStatus(log, elapsed, exit, stderr = '') {
+  const output = `${log}\n${stderr}`;
+  const seen = startupMarkers.filter(marker => output.includes(marker));
+  const details = `${Math.round(elapsed)}ms; log chars: ${log.length}; stderr chars: ${stderr.length}; startup markers: ${seen.join(', ') || 'none'}`;
+  if (exit) throw new Error(`Drift exited during startup (code ${exit[0]}, signal ${exit[1]}); ${details}`);
+  const ready = seen.includes('startup windows created') && seen.includes('tray initialized');
+  if (!ready && elapsed >= 30000) throw new Error(`Drift startup timed out; ${details}`);
+  return ready && elapsed >= 8000;
+}
+
+test('Windows startup check distinguishes cold starts, early exits and missing markers', () => {
+  const starting = 'starting desktop windows';
+  const windows = `${starting}\nstartup windows created`;
+  const ready = `${windows}\ntray initialized`;
+  assert.equal(startupStatus(ready, 4000), false);
+  assert.equal(startupStatus(ready, 8000), true);
+  assert.equal(startupStatus(starting, 8000), false);
+  assert.equal(startupStatus(ready, 10000), true);
+  assert.equal(startupStatus('', 10000, undefined, ready), true);
+  assert.throws(() => startupStatus(ready, 4000, [0, null]), /exited during startup/);
+  assert.throws(() => startupStatus('', 30000), /startup markers: none/);
+  assert.throws(() => startupStatus(windows, 30000), /timed out.*startup windows created/);
+  assert.throws(() => startupStatus('tray initialized', 30000), /timed out/);
+});
+
 test('Windows desktop reaches tray setup and survives the first 8 seconds', {
   skip: process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true',
-  timeout: 15000,
+  timeout: 35000,
 }, async context => {
   const logs = join(process.env.LOCALAPPDATA, 'com.proudzhao.drift', 'logs');
   const readLogs = () => existsSync(logs) ? readdirSync(logs).sort()
     .filter(file => file.startsWith('drift.log.'))
     .map(file => readFileSync(join(logs, file), 'utf8')).join('') : '';
   const offset = readLogs().length;
-  const child = spawn(join(root, 'target/release/drift.exe'), [], { stdio: 'ignore' });
+  const started = performance.now();
+  const child = spawn(join(root, 'target/release/drift.exe'), [], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
   const exited = once(child, 'exit');
-  const timer = setTimeout(() => child.kill(), 8000);
   context.after(() => {
-    clearTimeout(timer);
-    if (child.exitCode === null && !child.killed) child.kill();
+    if (child.exitCode === null && child.signalCode === null && !child.killed) child.kill();
   });
-  const [code] = await exited;
-  assert.ok(child.killed, `Drift exited during startup (code ${code})`);
-  const output = readLogs().slice(offset);
-  assert.ok(output.includes('startup windows created'), 'Startup did not finish creating windows');
-  assert.ok(output.includes('tray initialized'), 'Startup did not reach the tray');
+  while (true) {
+    const exit = await Promise.race([exited, delay(250)]);
+    const output = readLogs().slice(offset);
+    if (startupStatus(output, performance.now() - started, exit, stderr)) break;
+  }
+  assert.ok(child.kill(), 'Drift exited before the startup check finished');
+  await exited;
 });
 
 test('macOS release app ships the extension and registers only its own host', {
