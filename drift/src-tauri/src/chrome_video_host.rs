@@ -1,17 +1,28 @@
 use crate::video_probe;
 use serde::{Deserialize, Serialize};
+#[cfg(target_os = "macos")]
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+use std::fs::{self, File, OpenOptions};
+#[cfg(target_os = "macos")]
+use std::fs::{DirBuilder, Permissions};
 use std::io::{self, Read, Write};
+#[cfg(target_os = "macos")]
 use std::net::Shutdown;
+#[cfg(target_os = "macos")]
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+#[cfg(target_os = "macos")]
 use std::os::unix::io::AsRawFd;
+#[cfg(target_os = "macos")]
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, WebviewWindow};
 
+#[cfg(windows)]
+pub(crate) mod pipe;
+#[cfg(windows)]
+mod registry;
 pub(crate) mod setup;
 
 #[cfg(debug_assertions)]
@@ -22,6 +33,7 @@ const ORIGIN: &str = "chrome-extension://idbahpdmejpacifalaaomehlalhceafa/";
 const HOST: &str = "app.drift.chrome_video_local";
 #[cfg(not(debug_assertions))]
 const ORIGIN: &str = "chrome-extension://pinnmkoigljndeodpofbbhllkkafpjoa/";
+#[cfg(target_os = "macos")]
 const SOCKET: &str = "preview.sock";
 
 pub fn dispatch(flag: &OsString, args: impl Iterator<Item = OsString>) -> Option<io::Result<()>> {
@@ -29,7 +41,7 @@ pub fn dispatch(flag: &OsString, args: impl Iterator<Item = OsString>) -> Option
         // Chrome may supply additional platform arguments after the caller origin.
         return Some(run_host());
     }
-    #[cfg(debug_assertions)]
+    #[cfg(all(debug_assertions, target_os = "macos"))]
     if flag == "--start-chrome-video-preview" {
         return Some(if args.count() == 0 {
             run_preview()
@@ -40,10 +52,14 @@ pub fn dispatch(flag: &OsString, args: impl Iterator<Item = OsString>) -> Option
             ))
         });
     }
+    #[cfg(target_os = "macos")]
     let install = flag == "--install-chrome-video-host";
+    #[cfg(target_os = "macos")]
     if install || flag == "--uninstall-chrome-video-host" {
         return Some(register(args, install));
     }
+    #[cfg(windows)]
+    let _ = args;
     if flag.to_string_lossy().starts_with("chrome-extension://") {
         return Some(Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
@@ -81,6 +97,7 @@ impl Manifest {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn chrome_data_dir() -> Option<PathBuf> {
     env::var_os("HOME")
         .map(|home| PathBuf::from(home).join("Library/Application Support/Google/Chrome"))
@@ -92,6 +109,7 @@ fn registration_path(data: &Path) -> PathBuf {
         .join(format!("{HOST}.json"))
 }
 
+#[cfg(target_os = "macos")]
 fn register(mut args: impl Iterator<Item = OsString>, install: bool) -> io::Result<()> {
     let data = match args.next() {
         Some(flag) if flag == "--user-data-dir" => args.next().map(PathBuf::from),
@@ -121,20 +139,44 @@ fn register(mut args: impl Iterator<Item = OsString>, install: bool) -> io::Resu
     Ok(())
 }
 
-fn matches_registration(path: &Path, expected: &Manifest) -> io::Result<bool> {
-    // Do not follow or change an unrelated symlink at the registration path.
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
+fn open_local(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(target_os = "macos")]
+    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    #[cfg(windows)]
     {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || redirected(&metadata) {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
+fn redirected(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    metadata.file_attributes()
+        & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+        != 0
+}
+
+#[cfg(target_os = "macos")]
+fn redirected(metadata: &fs::Metadata) -> bool {
+    metadata.is_symlink()
+}
+
+fn matches_registration(path: &Path, expected: &Manifest) -> io::Result<bool> {
+    let file = match open_local(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error),
     };
-    let metadata = file.metadata()?;
-    if metadata.is_file()
-        && metadata.len() <= 8192
+    if file.metadata()?.len() <= 8192
         && serde_json::from_reader::<_, Manifest>(file.take(8192))
             .is_ok_and(|value| value == *expected)
     {
@@ -178,11 +220,13 @@ fn update_registration(path: &Path, manifest: &Manifest, install: bool) -> io::R
     }
 }
 
+#[cfg(target_os = "macos")]
 fn effective_uid() -> u32 {
     // geteuid takes no arguments and has no safety preconditions.
     unsafe { libc::geteuid() }
 }
 
+#[cfg(target_os = "macos")]
 fn socket_directory() -> PathBuf {
     // Keep the path short enough for macOS sockaddr_un, even with a long home path.
     let prefix = if cfg!(debug_assertions) {
@@ -193,6 +237,7 @@ fn socket_directory() -> PathBuf {
     PathBuf::from(format!("/tmp/{prefix}-{}", effective_uid()))
 }
 
+#[cfg(target_os = "macos")]
 fn check_private_path(path: &Path, directory: bool) -> io::Result<()> {
     let metadata = fs::symlink_metadata(path)?;
     let valid_type = if directory {
@@ -211,11 +256,13 @@ fn check_private_path(path: &Path, directory: bool) -> io::Result<()> {
     }
 }
 
+#[cfg(target_os = "macos")]
 struct ReceiverSocket {
     path: PathBuf,
     _lock: File,
 }
 
+#[cfg(target_os = "macos")]
 impl ReceiverSocket {
     fn bind(directory: &Path) -> io::Result<(Self, UnixListener)> {
         match DirBuilder::new().mode(0o700).create(directory) {
@@ -253,6 +300,7 @@ impl ReceiverSocket {
     }
 }
 
+#[cfg(target_os = "macos")]
 impl Drop for ReceiverSocket {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
@@ -268,7 +316,11 @@ pub(crate) fn start_overlay(window: WebviewWindow) -> Result<(), &'static str> {
     if *started {
         return Ok(());
     }
-    let (guard, listener) = ReceiverSocket::bind(&socket_directory()).map_err(|error| {
+    #[cfg(target_os = "macos")]
+    let binding = ReceiverSocket::bind(&socket_directory());
+    #[cfg(windows)]
+    let binding = pipe::Listener::bind().map(|listener| ((), listener));
+    let (guard, listener) = binding.map_err(|error| {
         tracing::warn!(target: "drift::video", kind = ?error.kind(), "could not start Chrome video receiver");
         "video-receiver-unavailable"
     })?;
@@ -282,12 +334,12 @@ pub(crate) fn start_overlay(window: WebviewWindow) -> Result<(), &'static str> {
             publisher.reset(video_probe::Status::Unavailable);
             tracing::warn!(target: "drift::video", kind = ?error.kind(), "Chrome video receiver stopped");
         }
-        drop(guard);
+        let _guard = guard;
     });
     Ok(())
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 fn run_preview() -> io::Result<()> {
     let (_guard, listener) = ReceiverSocket::bind(&socket_directory())?;
     video_probe::run_preview(listener)
@@ -299,6 +351,7 @@ fn send_frame(output: &mut impl Write, body: &[u8]) -> io::Result<()> {
     output.flush()
 }
 
+#[cfg(any(test, target_os = "macos"))]
 fn forward_frames(mut input: impl Read, mut output: impl Write) -> io::Result<()> {
     while let Some(frame) = video_probe::read_frame(&mut input, |_| Ok(()))? {
         send_frame(&mut output, &frame)?;
@@ -306,6 +359,12 @@ fn forward_frames(mut input: impl Read, mut output: impl Write) -> io::Result<()
     Ok(())
 }
 
+#[cfg(windows)]
+fn run_host() -> io::Result<()> {
+    pipe::run_host()
+}
+
+#[cfg(target_os = "macos")]
 fn run_host() -> io::Result<()> {
     let directory = socket_directory();
     let socket = directory.join(SOCKET);
@@ -352,6 +411,7 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn uninstall_preserves_symlinks_and_oversized_conflicts() {
         let temp = tempfile::tempdir().unwrap();
@@ -387,6 +447,7 @@ mod tests {
         assert!(!path.exists());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn preview_socket_has_single_owner_and_recovers_stale_socket() {
         let temp = tempfile::tempdir_in("/tmp").unwrap();

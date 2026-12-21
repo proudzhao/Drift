@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 mod segment;
 use segment::{decode_segment, Danmaku, SegmentError};
 #[cfg(all(
-    target_os = "macos",
+    any(target_os = "macos", windows),
     any(not(debug_assertions), feature = "chrome-video-probe")
 ))]
 pub mod probe;
@@ -63,7 +63,7 @@ struct Timeline {
 
 impl Timeline {
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     fn suspend(&mut self) {
@@ -73,7 +73,7 @@ impl Timeline {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     fn is_pending(&self, ticket: Ticket) -> bool {
@@ -81,7 +81,7 @@ impl Timeline {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     fn fail(&mut self, ticket: Ticket) {

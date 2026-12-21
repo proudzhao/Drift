@@ -13,7 +13,7 @@ pub(crate) enum Action {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
     not(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     )),
     allow(dead_code)
@@ -43,13 +43,13 @@ pub(crate) fn chrome_video_setup(
         return Err("只能从设置窗口管理视频弹幕".into());
     }
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     return crate::chrome_video_host::setup::run(&window, action).map(Some);
 
     #[cfg(not(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     )))]
     {

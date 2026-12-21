@@ -19,6 +19,7 @@ test("registers, opens and unregisters without claiming Chrome has loaded the ex
   });
   render(<VideoSettings />);
   expect(await screen.findByText("未注册")).toBeVisible();
+  expect(screen.getByText(/⌘⇧G/)).toBeVisible();
   expect(screen.getByRole("button", { name: "打开扩展目录" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "启用助手" }));
   expect(await screen.findByText("已注册")).toBeVisible();
@@ -30,6 +31,17 @@ test("registers, opens and unregisters without claiming Chrome has loaded the ex
   expect(await screen.findByText("未注册")).toBeVisible();
   expect(screen.getByText("已就绪")).toBeVisible();
   expect(actions).toEqual(["status", "enable", "openFolder", "unregister"]);
+});
+
+test("shows Windows folder instructions and copies the complete local path", async () => {
+  const user = userEvent.setup();
+  const path = String.raw`C:\Users\测试 用户\AppData\Local\com.proudzhao.drift\chrome-extension`;
+  mockIPC(() => ({ folder: path, registered: true, files: "ready" }));
+  render(<VideoSettings />);
+  expect(await screen.findByText(/地址栏并按回车/)).toBeVisible();
+  expect(screen.queryByText(/⌘⇧G/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "复制路径" }));
+  expect(await navigator.clipboard.readText()).toBe(path);
 });
 
 test("allows a registered user to update files and prompts for a browser reload", async () => {

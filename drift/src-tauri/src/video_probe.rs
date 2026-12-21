@@ -1,11 +1,14 @@
+#[cfg(windows)]
+use crate::chrome_video_host::pipe::{Listener, Stream};
 use crate::video_danmaku::probe::{Diagnostics, Driver, Observation, Source};
 use serde::Deserialize;
 use std::io::{self, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(target_os = "macos")]
+use std::os::unix::net::{UnixListener as Listener, UnixStream as Stream};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 use std::{
     ffi::OsString,
     fs::{self, DirBuilder, Permissions},
@@ -19,7 +22,7 @@ pub(crate) use preview::{FramePublisher, Status};
 
 const PROTOCOL: u32 = 1;
 const DANMAKU_PROTOCOL: u32 = 2;
-const MAX_FRAME: usize = 4096;
+pub(crate) const MAX_FRAME: usize = 4096;
 const MAX_CONNECTIONS: usize = 8;
 pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -266,7 +269,7 @@ struct Network {
 }
 
 fn serve(
-    mut stream: UnixStream,
+    mut stream: Stream,
     receiver: &Mutex<Receiver>,
     connection: u64,
     network: Option<&Network>,
@@ -363,7 +366,7 @@ fn serve(
 }
 
 fn handle_connection(
-    stream: UnixStream,
+    stream: Stream,
     receiver: &Mutex<Receiver>,
     connection: u64,
     network: Option<&Network>,
@@ -384,10 +387,10 @@ fn handle_connection(
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 struct PrivateSocket(PathBuf);
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 impl Drop for PrivateSocket {
     fn drop(&mut self) {
         let _ = fs::remove_file(self.0.join("probe.sock"));
@@ -395,7 +398,7 @@ impl Drop for PrivateSocket {
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 pub fn run(
     mut args: impl Iterator<Item = OsString>,
     use_network: bool,
@@ -414,7 +417,7 @@ pub fn run(
     DirBuilder::new().mode(0o700).create(&directory)?;
     let private = PrivateSocket(directory);
     let socket = private.0.join("probe.sock");
-    let listener = UnixListener::bind(&socket)?;
+    let listener = Listener::bind(&socket)?;
     fs::set_permissions(socket, Permissions::from_mode(0o600))?;
     if preview {
         return run_preview(listener);
@@ -422,13 +425,13 @@ pub fn run(
     serve_listener(listener, use_network, None)
 }
 
-#[cfg(debug_assertions)]
-pub(crate) fn run_preview(listener: UnixListener) -> io::Result<()> {
+#[cfg(all(debug_assertions, target_os = "macos"))]
+pub(crate) fn run_preview(listener: Listener) -> io::Result<()> {
     preview::run(listener)
 }
 
 pub(crate) fn serve_listener(
-    listener: UnixListener,
+    listener: Listener,
     use_network: bool,
     preview: Option<Arc<FramePublisher>>,
 ) -> io::Result<()> {

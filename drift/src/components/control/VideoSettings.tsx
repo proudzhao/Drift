@@ -89,7 +89,7 @@ export function VideoSettings() {
       {notice ? <StatusBanner title="设置已更新" description={notice} tone="success" /> : null}
       {state === undefined && busy ? <StatusBanner title="正在检查助手和扩展文件…" /> : null}
       {state === null ? (
-        <StatusBanner title="当前版本不支持视频弹幕" description="请使用 macOS 发布版 Drift。Windows 暂未支持。" />
+        <StatusBanner title="当前版本不支持视频弹幕" description="请使用包含 Chrome 助手的 macOS 或 Windows 版 Drift。" />
       ) : null}
       {state ? (
         <>
@@ -129,7 +129,7 @@ export function VideoSettings() {
           <SettingsSection title="2 · 在 Chrome 中加载扩展" description="Drift 只能检查本机文件，扩展是否已加载请在 Chrome 中确认。">
             <ol className="m-0 grid list-decimal gap-1.5 py-3 pl-7 pr-3 text-[10px] leading-4 text-[var(--drift-ui-ink-soft)]">
               <li>在 Chrome 地址栏输入 <code className="select-text text-drift-ink">chrome://extensions</code>，打开「开发者模式」。</li>
-              <li>点击「加载已解压的扩展程序」，按 ⌘⇧G 粘贴上方目录路径，选择该文件夹。更新后点击扩展卡片上的重新加载按钮。</li>
+              <li>点击「加载已解压的扩展程序」，{state.folder.startsWith("/") ? "按 ⌘⇧G 粘贴上方目录路径" : "将上方路径粘贴到文件夹选择窗口的地址栏并按回车"}，选择该文件夹。更新后点击扩展卡片上的重新加载按钮。</li>
               <li>打开普通 B 站视频，点击「Drift」扩展开始跟随。再次点击或关闭标签页即可停止并返回直播。</li>
             </ol>
           </SettingsSection>

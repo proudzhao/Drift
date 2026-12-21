@@ -11,6 +11,11 @@ const files = new Map(Object.entries(bundle.resources).map(([source, target]) =>
 const resource = name => read(files.get(`chrome-extension/${name}`));
 const manifest = JSON.parse(resource('manifest.json'));
 
+test('Windows bundles the same local Chrome extension as macOS', () => {
+  const windows = JSON.parse(read('tauri.windows.conf.json'));
+  assert.deepEqual(windows.bundle.resources, bundle.resources);
+});
+
 test('macOS ships only the local extension assets and click-scoped permissions', () => {
   assert.deepEqual([...files.keys()].filter(path => path.startsWith('chrome-extension/')).sort(),
     ['capture.js', 'host.js', 'manifest.json', 'store-icon-128.png', 'worker.js'].map(name => `chrome-extension/${name}`));

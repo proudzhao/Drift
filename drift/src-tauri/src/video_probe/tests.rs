@@ -157,13 +157,14 @@ fn frame_limit_and_json_are_checked() {
     );
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn socket_disconnect_releases_session_for_a_new_connection() {
     let receiver = Mutex::new(Receiver::new(PROTOCOL));
     thread::scope(|scope| {
         let receiver = &receiver;
         for connection in 1..=2 {
-            let (server, mut client) = UnixStream::pair().unwrap();
+            let (server, mut client) = Stream::pair().unwrap();
             let worker =
                 scope.spawn(move || handle_connection(server, receiver, connection, None, None));
             client.set_read_timeout(Some(IO_TIMEOUT)).unwrap();

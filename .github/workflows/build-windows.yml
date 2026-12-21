@@ -28,11 +28,23 @@ jobs:
         run: npm ci
         working-directory: drift
 
+      - name: Test Chrome extension bundle
+        run: npm run test:chrome-local
+        working-directory: drift
+
+      - name: Test Windows video receiver and user registration
+        run: cargo test --locked --features chrome-video-probe --lib video
+        working-directory: drift/src-tauri
+
       - name: Build Tauri (Windows)
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: drift
           args: --bundles nsis,msi --no-sign
+
+      - name: Test Windows Chrome host entry point
+        run: npm run test:chrome-app
+        working-directory: drift
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4

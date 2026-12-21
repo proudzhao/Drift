@@ -1,15 +1,15 @@
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 use super::serve_listener;
 use crate::video_danmaku::probe::Danmaku;
 use serde::Serialize;
 use std::sync::Mutex;
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 use std::{io, os::unix::net::UnixListener, sync::Arc, thread};
 use tauri::{Emitter, WebviewWindow};
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 use tauri::{State, WebviewUrl, WebviewWindowBuilder};
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 const WINDOW: &str = "video-danmaku-preview";
 const EVENT: &str = "video-danmaku-frame";
 
@@ -81,7 +81,7 @@ impl FramePublisher {
     }
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 #[tauri::command]
 fn start_video_danmaku_preview(
     window: WebviewWindow,
@@ -102,7 +102,7 @@ fn start_video_danmaku_preview(
     Ok(())
 }
 
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "macos"))]
 pub(super) fn run(listener: UnixListener) -> io::Result<()> {
     let mut context = crate::desktop_context();
     context.config_mut().app.windows.clear();

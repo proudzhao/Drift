@@ -1,7 +1,7 @@
 mod app_config;
 mod bilibili;
 #[cfg(all(
-    target_os = "macos",
+    any(target_os = "macos", windows),
     any(not(debug_assertions), feature = "chrome-video-probe")
 ))]
 #[doc(hidden)]
@@ -14,13 +14,13 @@ mod update_check;
 #[cfg(any(
     test,
     all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     )
 ))]
 mod video_danmaku;
 #[cfg(all(
-    target_os = "macos",
+    any(target_os = "macos", windows),
     any(not(debug_assertions), feature = "chrome-video-probe")
 ))]
 #[doc(hidden)]
@@ -35,7 +35,7 @@ fn start_video_danmaku_overlay(window: tauri::WebviewWindow) -> Result<(), &'sta
         return Err("not-main-window");
     }
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     chrome_video_host::start_overlay(window)?;
@@ -81,7 +81,7 @@ pub fn run() {
         .setup(|app| {
             logging::init(app.handle())?;
             #[cfg(all(
-                target_os = "macos",
+                any(target_os = "macos", windows),
                 any(not(debug_assertions), feature = "chrome-video-probe")
             ))]
             app.manage(chrome_video_host::OverlayReceiver::default());

@@ -12,7 +12,7 @@ pub(super) enum SegmentError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(
     all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ),
     derive(serde::Serialize),
@@ -24,7 +24,7 @@ pub struct Danmaku {
 }
 
 #[cfg(all(
-    target_os = "macos",
+    any(target_os = "macos", windows),
     any(not(debug_assertions), feature = "chrome-video-probe")
 ))]
 pub(super) fn segment_layout(mut bytes: &[u8]) -> Result<(u64, u32), SegmentError> {

@@ -11,6 +11,24 @@ const bundle = join(root, 'target/release/bundle/macos/drift.app');
 const name = 'app.drift.chrome_video_local';
 const origin = 'chrome-extension://pinnmkoigljndeodpofbbhllkkafpjoa/';
 
+test('Windows release host rejects other origins and returns a framed error when Drift is closed', {
+  skip: process.platform !== 'win32',
+}, () => {
+  const executable = join(root, 'target/release/drift.exe');
+  const run = caller => {
+    const result = spawnSync(executable, [caller, '--parent-window=0'], {
+      windowsHide: true, input: '', timeout: 5000,
+    });
+    if (result.error) throw result.error;
+    return result;
+  };
+  assert.equal(run(`${origin}other`).status, 1);
+  const { status, stdout } = run(origin);
+  assert.equal(status, 0);
+  assert.equal(stdout.readUInt32LE(), stdout.length - 4);
+  assert.deepEqual(JSON.parse(stdout.subarray(4)), { kind: 'receiver-unavailable' });
+});
+
 test('macOS release app ships the extension and registers only its own host', {
   skip: process.platform !== 'darwin',
 }, async context => {

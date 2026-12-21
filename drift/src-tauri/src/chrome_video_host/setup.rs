@@ -1,12 +1,13 @@
-use super::{
-    chrome_data_dir, matches_registration, registration_path, update_registration, Manifest,
-};
+#[cfg(windows)]
+use super::registry::Registration;
+#[cfg(target_os = "macos")]
+use super::{chrome_data_dir, matches_registration, update_registration};
+use super::{open_local, redirected, registration_path, Manifest};
 use crate::chrome_video_setup::{Action, Files, SetupStatus};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use tauri::{Manager, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
@@ -23,11 +24,20 @@ type Assets = BTreeMap<String, Vec<u8>>;
 type Receipt = BTreeMap<String, String>;
 
 pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus, String> {
+    #[cfg(target_os = "macos")]
     let data = chrome_data_dir().ok_or("无法定位当前用户的 Chrome 目录")?;
+    #[cfg(windows)]
+    let data = window
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| "无法定位 Drift 本机目录")?;
+    #[cfg(target_os = "macos")]
     let app_data = window
         .path()
         .app_data_dir()
         .map_err(|_| "无法定位 Drift 数据目录")?;
+    #[cfg(windows)]
+    let app_data = &data;
     #[cfg(debug_assertions)]
     let (source, folder) = (
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../chrome-extension"),
@@ -42,13 +52,17 @@ pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus,
             .join("chrome-extension"),
         app_data.join("chrome-extension"),
     );
-    let executable = std::env::current_exe()
-        .and_then(fs::canonicalize)
+    let executable = std::env::current_exe().map_err(|_| "无法定位 Drift 应用")?;
+    #[cfg(target_os = "macos")]
+    let executable = executable
+        .canonicalize()
         .map_err(|_| "无法定位 Drift 应用")?;
     let setup = Setup {
         source,
         folder,
         registration: registration_path(&data),
+        #[cfg(windows)]
+        registry: Registration::chrome(),
         manifest: Manifest::new(executable),
     };
     let open = matches!(action, Action::OpenFolder);
@@ -61,7 +75,7 @@ pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus,
             .app_handle()
             .opener()
             .open_path(status.folder.to_string_lossy().to_string(), None::<&str>)
-            .map_err(|_| "无法打开扩展目录，请在 Finder 中手动打开")?;
+            .map_err(|_| "无法打开扩展目录，请复制路径后手动打开")?;
     }
     Ok(status)
 }
@@ -70,15 +84,32 @@ struct Setup {
     source: PathBuf,
     folder: PathBuf,
     registration: PathBuf,
+    #[cfg(windows)]
+    registry: Registration,
     manifest: Manifest,
 }
 
 impl Setup {
+    fn registered(&self) -> io::Result<bool> {
+        #[cfg(windows)]
+        return self.registry.status(&self.registration, &self.manifest);
+        #[cfg(target_os = "macos")]
+        matches_registration(&self.registration, &self.manifest)
+    }
+
+    fn register(&self, install: bool) -> io::Result<()> {
+        #[cfg(windows)]
+        return self
+            .registry
+            .update(&self.registration, &self.manifest, install);
+        #[cfg(target_os = "macos")]
+        update_registration(&self.registration, &self.manifest, install)
+    }
+
     fn apply(&self, action: Action) -> Result<SetupStatus, String> {
-        let mut registered =
-            matches_registration(&self.registration, &self.manifest).map_err(|_| {
-                "无法读取助手注册信息或与其他安装冲突。若移动过 Drift，请从原位置取消注册。"
-            })?;
+        let mut registered = self.registered().map_err(|_| {
+            "无法读取助手注册信息或与其他安装冲突。若移动过 Drift，请从原位置取消注册。"
+        })?;
         let assets: io::Result<Assets> = ASSETS
             .iter()
             .map(|name| {
@@ -105,7 +136,7 @@ impl Setup {
         }
         if matches!(action, Action::Enable | Action::Unregister) {
             registered = matches!(action, Action::Enable);
-            update_registration(&self.registration, &self.manifest, registered)
+            self.register(registered)
                 .map_err(|_| "无法更改 Chrome 助手注册，请检查权限和安装路径")?;
         }
         Ok(SetupStatus {
@@ -117,18 +148,11 @@ impl Setup {
 }
 
 fn read_local(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-    {
+    let file = match open_local(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    if !file.metadata()?.is_file() {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
     let mut bytes = Vec::new();
     file.take(1024 * 1024 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > 1024 * 1024 {
@@ -145,7 +169,7 @@ fn inspect(folder: &Path, assets: &Assets) -> io::Result<Files> {
     match fs::symlink_metadata(folder) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Files::Missing),
         Err(error) => return Err(error),
-        Ok(metadata) if !metadata.is_dir() => return Ok(Files::Conflict),
+        Ok(metadata) if !metadata.is_dir() || redirected(&metadata) => return Ok(Files::Conflict),
         _ => (),
     }
     let receipt: Receipt = match read_local(&folder.join(RECEIPT))? {
@@ -205,6 +229,7 @@ fn install(folder: &Path, assets: &Assets) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
     use std::os::unix::fs::symlink;
 
     fn fixture(root: &Path) -> Setup {
@@ -217,6 +242,8 @@ mod tests {
             source,
             folder: root.join("Application Support/Drift/chrome-extension"),
             registration: registration_path(&root.join("Chrome")),
+            #[cfg(windows)]
+            registry: Registration::isolated(root),
             manifest: Manifest::new(root.join("Drift.app/Contents/MacOS/drift")),
         }
     }
@@ -273,6 +300,7 @@ mod tests {
         assert!(!setup.apply(Action::Unregister).unwrap().registered);
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn symlinks_and_unowned_files_never_trigger_registration() {
         let temp = tempfile::tempdir().unwrap();

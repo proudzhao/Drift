@@ -3,7 +3,7 @@
 
 fn main() {
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "macos", windows),
         any(not(debug_assertions), feature = "chrome-video-probe")
     ))]
     if let Some(flag) = std::env::args_os().nth(1) {
