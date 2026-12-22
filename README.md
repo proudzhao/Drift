@@ -26,13 +26,13 @@
 
 ## 下载安装
 
-按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.1.1)。
+按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.2.1)。
 
 | 系统 | 直接下载 | 安装方式 |
 | --- | --- | --- |
-| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-windows-x64.msi) | 二选一，运行安装程序。 |
-| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
-| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.1.1/drift-1.1.1-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-windows-x64.msi) | 二选一，运行安装程序。 |
+| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
 
 **Chrome 扩展已随应用打包**，无需另下插件或编译源码。只看直播弹幕可以跳过扩展设置。
 
