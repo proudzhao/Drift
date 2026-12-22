@@ -929,6 +929,7 @@ dependencies = [
 name = "drift"
 version = "1.2.2"
 dependencies = [
+ "base64 0.22.1",
  "brotli",
  "chrono",
  "flate2",
@@ -936,8 +937,10 @@ dependencies = [
  "keyring",
  "libc",
  "md5",
+ "minisign-verify",
  "percent-encoding",
  "reqwest 0.12.28",
+ "reqwest 0.13.3",
  "serde",
  "serde_json",
  "sha2",

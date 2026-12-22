@@ -11,7 +11,6 @@
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     "opener:default",
-    "process:allow-restart",
-    "updater:default"
+    "process:allow-restart"
   ]
 }

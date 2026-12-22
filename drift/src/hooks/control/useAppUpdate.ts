@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import {
-  check,
-  type DownloadEvent,
-  type Update,
-} from "@tauri-apps/plugin-updater";
+import { Channel, invoke, Resource } from "@tauri-apps/api/core";
+import type { DownloadEvent } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getUpdateErrorMessage } from "../../utils/updateErrorMessage";
 
@@ -13,6 +9,8 @@ const DEFAULT_RELEASE_URL = "https://github.com/proudzhao/Drift/releases/latest"
 type AppVersion = {
   version: string;
 };
+
+type UpdateInfo = AppVersion & { rid: number; body: string | null };
 
 export type AppUpdateStatus =
   | "idle"
@@ -55,7 +53,8 @@ export function useAppUpdate({
   checkOnStartup = false,
   fallbackReleaseUrl = DEFAULT_RELEASE_URL,
 }: UseAppUpdateOptions = {}) {
-  const pendingUpdateRef = useRef<Update | null>(null);
+  const pendingUpdateRef = useRef<Resource | null>(null);
+  const checkIdRef = useRef(0);
   const startupCheckStartedRef = useRef(false);
   const [state, setState] = useState<AppUpdateState>({
     ...INITIAL_APP_UPDATE_STATE,
@@ -88,7 +87,9 @@ export function useAppUpdate({
   }, []);
 
   const checkForUpdate = useCallback(async () => {
+    const checkId = ++checkIdRef.current;
     await closePendingUpdate();
+    if (checkId !== checkIdRef.current) return null;
 
     setState((current) => ({
       ...current,
@@ -103,7 +104,11 @@ export function useAppUpdate({
 
     try {
       const currentVersion = await loadCurrentVersion();
-      const update = await check();
+      const update = await invoke<UpdateInfo | null>("check_app_update");
+      if (checkId !== checkIdRef.current) {
+        if (update) await new Resource(update.rid).close();
+        return null;
+      }
       const checkedAt = Date.now();
 
       if (!update) {
@@ -122,11 +127,11 @@ export function useAppUpdate({
         return null;
       }
 
-      pendingUpdateRef.current = update;
+      pendingUpdateRef.current = new Resource(update.rid);
       setState((current) => ({
         ...current,
         status: "available",
-        currentVersion: update.currentVersion || currentVersion,
+        currentVersion: currentVersion || current.currentVersion,
         latestVersion: update.version,
         notes: update.body ?? "",
         downloadedBytes: 0,
@@ -137,6 +142,7 @@ export function useAppUpdate({
       }));
       return update;
     } catch {
+      if (checkId !== checkIdRef.current) return null;
       setState((current) => ({
         ...current,
         status: "error",
@@ -206,9 +212,11 @@ export function useAppUpdate({
       releaseUrl: fallbackReleaseUrl,
     }));
 
+    pendingUpdateRef.current = null;
     try {
-      await update.downloadAndInstall(handleDownloadEvent);
-      pendingUpdateRef.current = null;
+      const onEvent = new Channel<DownloadEvent>();
+      onEvent.onmessage = handleDownloadEvent;
+      await invoke("install_app_update", { rid: update.rid, onEvent });
       setState((current) => ({
         ...current,
         status: "installed",
@@ -241,6 +249,8 @@ export function useAppUpdate({
 
   useEffect(() => {
     return () => {
+      checkIdRef.current++;
+      startupCheckStartedRef.current = false;
       void closePendingUpdate();
     };
   }, [closePendingUpdate]);

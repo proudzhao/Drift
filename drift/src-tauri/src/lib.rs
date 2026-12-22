@@ -165,6 +165,8 @@ pub fn run() {
             bilibili::auth::auth_validate_session,
             bilibili::auth::auth_logout,
             update_check::get_app_version,
+            update_check::check_app_update,
+            update_check::install_app_update,
             open_help_window
         ])
         .build(desktop_context())
