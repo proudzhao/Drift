@@ -4,9 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v0.6.3"
+        description: "Release tag, e.g. v1.2.1"
         required: true
-        default: "v0.6.3"
+      validate_only:
+        description: "Only validate an existing release or draft (skip build and upload)"
+        type: boolean
+        default: false
       draft:
         description: "Create the release as a draft"
         required: true
@@ -24,6 +27,7 @@ on:
 
 jobs:
   release:
+    if: ${{ !inputs.validate_only }}
     permissions:
       contents: write
 
@@ -104,6 +108,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           bundle_dirs=()
@@ -124,7 +129,7 @@ jobs:
             while IFS= read -r -d '' signature; do
               signature_name="${{ matrix.updaterPlatform }}-$(basename "$signature")"
               cp "$signature" "$signature_upload_dir/$signature_name"
-              gh release upload "${{ inputs.tag }}" "$signature_upload_dir/$signature_name" --clobber
+              gh release upload "$RELEASE_TAG" "$signature_upload_dir/$signature_name" --clobber
               signature_count=$((signature_count + 1))
             done < <(find "$bundle_dir" -type f -name "*.sig" -print0)
           done
@@ -136,18 +141,32 @@ jobs:
 
   validate-updater-manifest:
     needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || (inputs.validate_only && needs.release.result == 'skipped')) }}
     permissions:
-      contents: read
+      contents: write
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Download latest.json
+        id: download
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease,assets > release.json; then
+            echo "::error::Release not accessible. Check the tag, draft and repository permissions."
+            exit 1
+          fi
+          if ! jq -e 'any(.assets[]; .name == "latest.json")' release.json >/dev/null; then
+            echo "::error::Release found but latest.json is missing. Check the uploaded assets."
+            exit 1
+          fi
+          jq -r '"stable=\(.isDraft == false and .isPrerelease == false)"' release.json >> "$GITHUB_OUTPUT"
           mkdir -p release-assets
-          gh release download "${{ inputs.tag }}" \
-            --repo "${{ github.repository }}" \
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
             --pattern latest.json \
             --dir release-assets
 
@@ -159,6 +178,9 @@ jobs:
           const version = String(manifest.version ?? "");
           if (!/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
             throw new Error(`Invalid updater version: ${version}`);
+          }
+          if (version.replace(/^v/, "") !== process.env.RELEASE_TAG.replace(/^v/, "")) {
+            throw new Error(`Updater version ${version} does not match the requested release tag`);
           }
 
           const requiredPlatforms = [
@@ -175,20 +197,15 @@ jobs:
           NODE
 
       - name: Verify updater signatures are uploaded
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          asset_names="$(gh release view "${{ inputs.tag }}" \
-            --repo "${{ github.repository }}" \
-            --json assets \
-            --jq '.assets[].name')"
+          asset_names="$(jq -r '.assets[].name' release.json)"
           printf '%s\n' "$asset_names" | grep -Eq '^windows-x86_64-.*\.sig$'
           printf '%s\n' "$asset_names" | grep -Eq '^darwin-aarch64-.*\.sig$'
           printf '%s\n' "$asset_names" | grep -Eq '^darwin-x86_64-.*\.sig$'
 
       - name: Verify latest release endpoint
-        if: ${{ inputs.draft == false && inputs.prerelease == false }}
+        if: ${{ steps.download.outputs.stable == 'true' }}
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location \
