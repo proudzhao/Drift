@@ -1,6 +1,6 @@
 #[cfg(windows)]
 use crate::chrome_video_host::pipe::{Listener, Stream};
-use crate::video_danmaku::probe::{Diagnostics, Driver, Observation, Source};
+use crate::video_danmaku::probe::{pgc_query, Diagnostics, Driver, Observation, Source};
 use serde::Deserialize;
 use std::io::{self, Read, Write};
 #[cfg(target_os = "macos")]
@@ -38,7 +38,8 @@ enum Payload {
     #[serde(rename_all = "camelCase")]
     Sample {
         generation: u64,
-        bvid: String,
+        #[serde(alias = "bvid")]
+        media_id: String,
         page: u32,
         position_ms: u64,
         playback_rate: f64,
@@ -155,7 +156,7 @@ impl Receiver {
             }
             Payload::Sample {
                 generation,
-                bvid,
+                media_id,
                 page,
                 position_ms,
                 playback_rate,
@@ -171,9 +172,12 @@ impl Receiver {
                 if generation == 0 || generation > active.generation {
                     return "future-generation";
                 }
-                if bvid.len() != 12
-                    || !bvid.starts_with("BV")
-                    || !bvid.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                let video = media_id.len() == 12
+                    && media_id.starts_with("BV")
+                    && media_id.bytes().all(|byte| byte.is_ascii_alphanumeric());
+                let episode =
+                    self.protocol == DANMAKU_PROTOCOL && page == 1 && pgc_query(media_id).is_some();
+                if !(video || episode)
                     || page == 0
                     || position_ms > 7 * 24 * 60 * 60 * 1000
                     || !(0.0..=16.0).contains(&playback_rate)
@@ -187,7 +191,7 @@ impl Receiver {
                     return "invalid-sample";
                 }
                 if self.protocol == PROTOCOL {
-                    let incoming = (bvid.clone(), page);
+                    let incoming = (media_id.clone(), page);
                     if active
                         .candidate
                         .as_ref()
@@ -314,7 +318,7 @@ fn serve(
             (
                 "sampled" | "paused" | "seeking" | "buffering" | "ended",
                 Payload::Sample {
-                    bvid,
+                    media_id,
                     page,
                     position_ms,
                     playback_rate,
@@ -325,7 +329,7 @@ fn serve(
                 let epoch = driver.epoch();
                 let (diagnostics, due) = driver.observe(
                     Observation {
-                        bvid: &bvid,
+                        media_id: &media_id,
                         page,
                         cid: identity.cid,
                         ready: identity.ready,
@@ -447,7 +451,12 @@ pub(crate) fn serve_listener(
         .as_ref()
         .map(|runtime| -> io::Result<_> {
             Ok(Arc::new(Network {
-                source: Source::new().map_err(io::Error::other)?,
+                source: Source::new(
+                    preview
+                        .as_ref()
+                        .is_some_and(|publisher| publisher.is_overlay()),
+                )
+                .map_err(io::Error::other)?,
                 runtime: runtime.handle().clone(),
             }))
         })

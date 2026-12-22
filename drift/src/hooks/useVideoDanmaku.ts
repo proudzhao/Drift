@@ -9,6 +9,8 @@ import {
   laneCooldownMs,
 } from "../utils/danmakuRuntime";
 const SAMPLE_TIMEOUT_MS = 1500;
+const MAX_PENDING = 96;
+const MAX_LAG_MS = 1500;
 type Status = "disconnected" | "waiting" | "playing" | "paused" | "buffering" | "unavailable";
 
 type DisplaySettings = {
@@ -25,7 +27,7 @@ type Frame = {
   status: Status;
   positionMs: number;
   rate: number;
-  due: { positionMs: number; text: string }[];
+  due: { positionMs: number; text: string; mode?: number }[];
 };
 
 type VideoState = {
@@ -33,6 +35,7 @@ type VideoState = {
   status: Status | "stale";
   items: DanmakuItem[];
   lanes: number[];
+  pending: Frame["due"];
 };
 
 type Action =
@@ -41,8 +44,8 @@ type Action =
   | { type: "unavailable" }
   | { type: "done"; id: string };
 
-function emptyTracks() {
-  return { items: [], lanes: [] };
+function emptyTracks(): Pick<VideoState, "items" | "lanes" | "pending"> {
+  return { items: [], lanes: [], pending: [] };
 }
 
 function update(state: VideoState, action: Action): VideoState {
@@ -57,28 +60,52 @@ function update(state: VideoState, action: Action): VideoState {
     };
   }
   const { frame, settings } = action;
-  const { items, lanes } = frame.revision !== state.revision ? emptyTracks() : state;
-  const next = { revision: frame.revision, status: frame.status, items, lanes };
-  if (frame.status !== "playing" || frame.due.length === 0) return next;
+  const { items, lanes, pending } = frame.revision !== state.revision ? emptyTracks() : state;
+  const next = { revision: frame.revision, status: frame.status, items, lanes, pending };
+  if (frame.status !== "playing") return { ...next, pending: [] };
+  if (!frame.due.length && !pending.length) return next;
 
   const newItems = [...items];
   const newLanes = [...lanes];
   ensureLaneAvailability(newLanes, settings.trackCount);
-  for (const [index, { positionMs, text }] of frame.due.slice(0, settings.perFrame).entries()) {
-    const track = findAvailableTrack(newLanes, frame.positionMs);
-    if (track === null || newItems.length >= settings.maxItems) break;
+  const backlog: Frame["due"] = [];
+  const candidates = pending.concat(frame.due).filter(
+    item => frame.positionMs - item.positionMs <= MAX_LAG_MS * frame.rate,
+  ).slice(-MAX_PENDING);
+  const occupied = new Map(newItems.map(item => [item.track % settings.trackCount, item.videoPlacement]));
+  for (const [index, candidate] of candidates.entries()) {
+    const { positionMs, text, mode } = candidate;
+    const fixed = mode === 4 || mode === 5;
+    const videoPlacement = mode === 4 ? "bottom" : mode === 5 ? "top" : mode === 6 ? "reverse" : undefined;
+    if (newItems.length >= settings.maxItems || newItems.length - items.length >= settings.perFrame) {
+      backlog.push(candidate);
+      continue;
+    }
+    const available = newLanes.map((ready, lane) => {
+      if (!occupied.has(lane)) return 0;
+      return !fixed && occupied.get(lane) === videoPlacement ? ready : Infinity;
+    });
+    if (mode === 4) available.reverse();
+    const selected = findAvailableTrack(available, frame.positionMs);
+    if (selected === null) {
+      backlog.push(candidate);
+      continue;
+    }
+    const track = mode === 4 ? settings.trackCount - 1 - selected : selected;
+    occupied.set(track, videoPlacement);
     const message = { id: `${frame.sequence}-${index}`, kind: "danmaku" as const, text };
     const width = estimateMessageWidth({ ...message, user: "" }, settings.fontSize, false, false);
     newLanes[track] = frame.positionMs + laneCooldownMs(width, settings.duration) * frame.rate;
     newItems.push({
       ...message,
+      videoPlacement,
       track,
       createdAt: positionMs,
-      duration: settings.duration,
+      duration: fixed ? Math.min(4, settings.duration) : settings.duration,
       delay: 0,
     });
   }
-  return { ...next, items: newItems, lanes: newLanes };
+  return { ...next, items: newItems, lanes: newLanes, pending: backlog };
 }
 
 export function useVideoDanmaku({

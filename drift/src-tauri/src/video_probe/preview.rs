@@ -41,6 +41,10 @@ pub(crate) struct FramePublisher {
 }
 
 impl FramePublisher {
+    pub(super) fn is_overlay(&self) -> bool {
+        self.window.label() == "main"
+    }
+
     pub(crate) fn new(window: WebviewWindow) -> Self {
         Self {
             window,

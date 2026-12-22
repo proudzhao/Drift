@@ -34,6 +34,7 @@ export type DisplayMessageItem = {
 };
 
 export type DanmakuItem = DisplayMessageItem & {
+  videoPlacement?: "top" | "bottom" | "reverse";
   track: number;
   duration: number;
   delay: number;

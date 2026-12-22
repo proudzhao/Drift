@@ -8,7 +8,7 @@ use segment::{decode_segment, Danmaku, SegmentError};
 ))]
 pub mod probe;
 
-const MAX_DUE: usize = 32;
+const MAX_DUE: usize = 96;
 const SAMPLE_TIMEOUT_MS: u64 = 1500;
 const JUMP_TOLERANCE_MS: f64 = 250.0;
 

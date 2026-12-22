@@ -72,6 +72,17 @@ function renderRoomSettings({
   return { ...view, ...callbacks };
 }
 
+test("saving a draft uses the matching session's anchor even when connected by short id", async () => {
+  const { onSaveCurrentRoom } = renderRoomSettings({
+    sessions: [{
+      sessionId: "s-1", requestedRoomId: 77, roomId: 123456,
+      anchorName: "主播名", status: "connected", message: "已连接",
+    }],
+  });
+  await userEvent.setup().click(screen.getByRole("button", { name: "保存当前直播间" }));
+  expect(onSaveCurrentRoom).toHaveBeenCalledWith("主播名");
+});
+
 test("keeps the help command and always-available temporary connection", async () => {
   const commands: Array<{ command: string; payload: unknown }> = [];
   mockIPC((command, payload) => {

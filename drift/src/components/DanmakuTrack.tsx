@@ -35,6 +35,7 @@ export function DanmakuTrack({
   const className = [
     "danmaku",
     `danmaku-${item.kind}`,
+    item.videoPlacement ? `video-${item.videoPlacement}` : "",
     item.followedUser ? "is-followed" : "",
     item.highlighted ? "is-highlighted" : "",
     item.isSelf ? "is-self" : "",
@@ -59,7 +60,7 @@ export function DanmakuTrack({
     <div
       className={className}
       onAnimationEnd={(event) => {
-        if (event.animationName === "drift-across") {
+        if (event.animationName === "drift-across" || event.animationName === "drift-fixed") {
           onDone?.(item.id);
         }
       }}

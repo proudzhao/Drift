@@ -8,6 +8,14 @@ afterEach(clearMocks);
 
 const folder = "/tmp/drift-test/Library/Application Support/com.proudzhao.drift/chrome-extension";
 
+test("describes anonymous and signed-in video loading", async () => {
+  mockIPC(() => ({ folder, registered: true, files: "ready" }));
+  const view = render(<VideoSettings />);
+  expect(await screen.findByText(/当前匿名获取/)).toBeVisible();
+  view.rerender(<VideoSettings loggedIn />);
+  expect(screen.getByText(/优先使用 Drift/)).toBeVisible();
+});
+
 test("only repairs a stale registration after an explicit click", async () => {
   const user = userEvent.setup();
   const actions: string[] = [];

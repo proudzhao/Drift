@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Drift · B 站点播预览",
   "description": "点击后让 Drift 跟随当前 B 站视频的播放进度。",
-  "version": "0.1.0",
+  "version": "1.2.1",
   "minimum_chrome_version": "106",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmzNExuJSaOsxtPbKU50K7R4FsCm1rNNXw/l8GipoWRlBWXdhUD5FZ+w4t7EkbOwL8+oITi2w4iFmji1tDF2cAraTFp0CgnDIMuoCMOcC4Kut46IQYl2KzAZ2Mj5zd73LtbvLRhgksOnIQlOr28TjwPSAQ9dq6unYXl72xFrBzbPlhsSoWmfNe3B6K9mSa+6TPhqpCBZbqZsE1xCOW0bhEYJgb/HmzWi8dK9TaKPdjQgjkUotOVi0EwH27X5ot6iGkWPSykBmGNYeq+4xGyw2HyVlVSgGW13cgOdmU3gUFCdha4X6xjFN+oB2jfW/LlD772GIHHmEuUilP75Qh1fBFwIDAQAB",
   "permissions": ["activeTab", "scripting", "nativeMessaging"],

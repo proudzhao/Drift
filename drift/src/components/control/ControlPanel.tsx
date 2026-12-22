@@ -83,6 +83,7 @@ export function ControlPanel({
     deleteSavedRoom,
     deleteSavedRoomGroup,
     editingSavedRoom,
+    fillSavedRoomNames,
     renameSavedRoomGroup,
     savedRoomError,
     savedRoomSearchQuery,
@@ -243,6 +244,7 @@ export function ControlPanel({
             onRoomIdChange={setDraftRoomId}
             onRoomSelected={roomConnections.setRoomSelected}
             onSaveCurrentRoom={saveCurrentRoom}
+            onRoomDetailsLoaded={fillSavedRoomNames}
             onSaveEditedRoom={saveEditedRoom}
             onSaveTemporaryRoom={(session) =>
               saveRoom(String(session.requestedRoomId), session.anchorName)
@@ -263,7 +265,7 @@ export function ControlPanel({
           />
         ) : null}
 
-        {activeTab === "video" ? <VideoSettings /> : null}
+        {activeTab === "video" ? <VideoSettings loggedIn={authStatus?.isLoggedIn} /> : null}
         {activeTab === "display" ? (
           <DisplaySettings
             appearance={config.appearance}

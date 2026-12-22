@@ -60,6 +60,18 @@ function renderSavedRoomList(
   return callbacks;
 }
 
+test.each(["", "房间 123456"])("resolves default name '%s' for display and editing", async (displayName) => {
+  const user = userEvent.setup();
+  const { onStartEditRoom } = renderSavedRoomList([{ ...ROOM, displayName }], null, [], {
+    123456: { uid: 42, title: "今晚的歌单", uname: "新昵称", liveStatus: 0 },
+  });
+  expect(screen.getByText("新昵称")).toBeVisible();
+  expect(screen.getByText("123456 · 聊天")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "更多操作 新昵称" }));
+  await user.click(screen.getByRole("button", { name: "修改" }));
+  expect(onStartEditRoom).toHaveBeenCalledWith({ ...ROOM, displayName: "新昵称" });
+});
+
 test("renders the migrated empty state", () => {
   renderSavedRoomList([]);
 

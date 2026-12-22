@@ -6,6 +6,34 @@ fn decode(stream: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
 }
 
 #[test]
+fn network_protocol_accepts_only_single_page_pgc_routes() {
+    let mut receiver = Receiver::new(DANMAKU_PROTOCOL);
+    let mut start = message("start", 0, 0);
+    start.payload = Payload::Start {
+        protocol: DANMAKU_PROTOCOL,
+    };
+    assert_eq!(receiver.apply(1, &start), "started");
+    assert_eq!(
+        receiver.apply(1, &message("invalidate", 1, 1)),
+        "invalidated"
+    );
+    for (sequence, media_id, page, expected) in [
+        (2, "ss1172", 1, "sampled"),
+        (3, "ep21265", 1, "sampled"),
+        (4, "ep21265", 2, "invalid-sample"),
+        (5, "ss-1", 1, "invalid-sample"),
+    ] {
+        let sample = serde_json::from_value(json!({
+            "kind":"sample", "session":"selenium", "generation":1, "sequence":sequence,
+            "mediaId":media_id, "page":page, "positionMs":0, "playbackRate":1,
+            "state":"playing", "seeking":false, "identity":{"cid":91549662,"ready":true}
+        }))
+        .unwrap();
+        assert_eq!(receiver.apply(1, &sample), expected);
+    }
+}
+
+#[test]
 fn network_protocol_requires_identity_on_the_current_generation() {
     let mut receiver = Receiver::new(DANMAKU_PROTOCOL);
     assert_eq!(

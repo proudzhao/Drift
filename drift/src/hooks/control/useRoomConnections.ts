@@ -200,7 +200,7 @@ export function useRoomConnections({
 }
 
 export function roomMatchesSession(
-  room: SavedRoom,
+  room: Pick<SavedRoom, "roomId">,
   session: RoomSessionSnapshot,
 ) {
   const roomId = parseRoomId(room.roomId);
@@ -211,7 +211,7 @@ export function roomMatchesSession(
 }
 
 export function findRoomSession(
-  room: SavedRoom,
+  room: Pick<SavedRoom, "roomId">,
   sessions: RoomSessionSnapshot[],
 ) {
   const matches = sessions.filter((session) =>

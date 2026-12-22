@@ -10,6 +10,7 @@ import {
   type RoomSessionSnapshot,
 } from "../../types/roomSession";
 import { findRoomSession } from "../../hooks/control/useRoomConnections";
+import { hasDefaultRoomName, savedRoomAnchorName } from "../../hooks/control/useSavedRooms";
 import type { SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
 import {
   Button,
@@ -87,10 +88,16 @@ export function SavedRoomList({
           const isEditing = editingSavedRoom?.id === room.id;
           const expanded = actionsId === room.id;
           const info = details[Number(room.roomId)];
-          const anchor = info?.uname.trim() || room.anchorName;
-          const group = groups.find((group) => group.id === room.groupId);
-          const meta = [room.roomId, group?.name, anchor].filter(Boolean).join(" · ");
           const session = findRoomSession(room, sessions);
+          const anchor = savedRoomAnchorName(info?.uname) ?? savedRoomAnchorName(session?.anchorName)
+            ?? savedRoomAnchorName(room.anchorName);
+          const displayName = hasDefaultRoomName(room) ? anchor ?? room.roomId : room.displayName;
+          const group = groups.find((group) => group.id === room.groupId);
+          const meta = [
+            room.roomId,
+            group?.name,
+            anchor !== displayName && anchor,
+          ].filter(Boolean).join(" · ");
           const active = session && isNetworkSessionActive(session.status);
           const commandError =
             commandErrors[room.id] ||
@@ -174,7 +181,7 @@ export function SavedRoomList({
                 <>
                   {selecting ? (
                     <input
-                      aria-label={`加入多房间 ${room.displayName}`}
+                      aria-label={`加入多房间 ${displayName}`}
                       checked={selectedSavedRoomIds.has(room.id)}
                       className="m-0 size-4 shrink-0 cursor-pointer accent-drift-signal"
                       onChange={(event) => void onRoomSelected(room.id, event.currentTarget.checked)}
@@ -182,15 +189,15 @@ export function SavedRoomList({
                     />
                   ) : (
                     <RoomAvatar
-                      name={anchor || room.displayName}
+                      name={anchor || displayName}
                       roomId={room.roomId}
                       url={info && avatarUrls[info.uid]}
                     />
                   )}
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
                     <div className="mist-room-headline flex min-w-0 items-center gap-x-2 gap-y-0.5">
-                      <strong className="truncate text-[13px] font-semibold" title={room.displayName}>
-                        {room.displayName}
+                      <strong className="truncate text-[13px] font-semibold" title={displayName}>
+                        {displayName}
                       </strong>
                       <LiveBadge info={info} />
                       {info?.title ? (
@@ -228,7 +235,7 @@ export function SavedRoomList({
                           title="修改"
                           onClick={() => {
                             setActionsId(null);
-                            onStartEditRoom(room);
+                            onStartEditRoom({ ...room, displayName });
                           }}
                           size="sm"
                         >
@@ -277,7 +284,7 @@ export function SavedRoomList({
                     )}
                     <IconButton
                       aria-expanded={expanded}
-                      aria-label={`更多操作 ${room.displayName}`}
+                      aria-label={`更多操作 ${displayName}`}
                       onClick={() => setActionsId(expanded ? null : room.id)}
                       size="sm"
                       title={expanded ? "收起" : "更多操作"}

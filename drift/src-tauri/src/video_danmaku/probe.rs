@@ -1,5 +1,7 @@
 use super::{segment, Part, Sample, State, Ticket, Timeline};
-use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, REFERER};
+use reqwest::header::{
+    HeaderValue, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE, COOKIE, REFERER,
+};
 pub use segment::Danmaku;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -7,14 +9,40 @@ use std::time::Duration;
 use tokio::{runtime::Handle, sync::oneshot, task::JoinHandle};
 
 const API: &str = "https://api.bilibili.com";
+const DM_VIEW: &str = "/x/v2/dm/web/view";
+const DM_SEGMENT: &str = "/x/v2/dm/web/seg.so";
 const MAX_METADATA: usize = 512 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(4);
 
 #[derive(Clone)]
-pub struct Source(reqwest::Client);
+pub struct Source {
+    client: reqwest::Client,
+    use_login: bool,
+}
+
+fn session_header(value: &str) -> Option<HeaderValue> {
+    if value.is_empty() || value.contains(';') {
+        return None;
+    }
+    let mut header = HeaderValue::from_str(&format!("SESSDATA={value}")).ok()?;
+    header.set_sensitive(true);
+    Some(header)
+}
+
+fn login_header() -> Option<HeaderValue> {
+    use crate::bilibili::session;
+    let bundle = session::load_cookie_bundle().ok()??;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    if session::is_expired(bundle.expires_at, now.as_secs() as i64) {
+        return None;
+    }
+    session_header(&bundle.sessdata)
+}
 
 impl Source {
-    pub fn new() -> Result<Self, reqwest::Error> {
+    pub fn new(use_login: bool) -> Result<Self, reqwest::Error> {
         reqwest::Client::builder()
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
@@ -25,7 +53,7 @@ impl Source {
             .timeout(TIMEOUT)
             .user_agent("Mozilla/5.0")
             .build()
-            .map(Self)
+            .map(|client| Self { client, use_login })
     }
 
     async fn get(
@@ -34,19 +62,44 @@ impl Source {
         query: &[(&str, String)],
         limit: usize,
     ) -> Result<Vec<u8>, Failure> {
-        let mut response = self
-            .0
+        let request = self
+            .client
             .get(format!("{API}{path}"))
             .query(query)
             .header(ACCEPT_ENCODING, "identity")
-            .header(REFERER, "https://www.bilibili.com/")
-            .send()
-            .await
-            .map_err(Failure::transport)?;
+            .header(REFERER, "https://www.bilibili.com/");
+        if self.use_login && matches!(path, DM_VIEW | DM_SEGMENT) {
+            if let Some(cookie) = tokio::task::spawn_blocking(login_header)
+                .await
+                .ok()
+                .flatten()
+            {
+                let logged_in = request
+                    .try_clone()
+                    .ok_or(Failure::Transport)?
+                    .header(COOKIE, cookie);
+                match Self::fetch(logged_in, path, limit).await {
+                    Err(Failure::LoginExpired) => (),
+                    result => return result,
+                }
+            }
+        }
+        Self::fetch(request, path, limit).await
+    }
+
+    async fn fetch(
+        request: reqwest::RequestBuilder,
+        path: &str,
+        limit: usize,
+    ) -> Result<Vec<u8>, Failure> {
+        let mut response = request.send().await.map_err(Failure::transport)?;
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+            return Err(Failure::LoginExpired);
+        }
         if response.status() != reqwest::StatusCode::OK {
             return Err(Failure::Http);
         }
-        if path == "/x/v2/dm/web/seg.so"
+        let unexpected = path == DM_SEGMENT
             && response.headers().get(CONTENT_TYPE).is_some_and(|value| {
                 value.to_str().is_ok_and(|value| {
                     !matches!(
@@ -54,10 +107,7 @@ impl Source {
                         Some("application/octet-stream" | "application/x-protobuf")
                     )
                 })
-            })
-        {
-            return Err(Failure::UnexpectedContent);
-        }
+            });
         if response
             .headers()
             .get_all(CONTENT_ENCODING)
@@ -79,21 +129,39 @@ impl Source {
             }
             body.extend_from_slice(&chunk);
         }
+        if matches!(path, DM_VIEW | DM_SEGMENT)
+            && body.first() == Some(&b'{')
+            && serde_json::from_slice::<View>(&body).is_ok_and(|view| view.code == -101)
+        {
+            return Err(Failure::LoginExpired);
+        }
+        if unexpected {
+            return Err(Failure::UnexpectedContent);
+        }
         Ok(body)
     }
 
-    async fn metadata(&self, bvid: String, cid: u64) -> Result<Metadata, Failure> {
-        let body = self
-            .get(
-                "/x/web-interface/view",
-                &[("bvid", bvid.clone())],
-                MAX_METADATA,
-            )
-            .await?;
-        let (aid, page) = view_part(&body, &bvid, cid)?;
-        let body = self
-            .get("/x/v2/dm/web/view", &dm_query(aid, cid), MAX_METADATA)
-            .await?;
+    async fn metadata(&self, media_id: String, cid: u64) -> Result<Metadata, Failure> {
+        let (aid, page) = if let Some((key, id)) = pgc_query(&media_id) {
+            let body = self
+                .get(
+                    "/pgc/view/web/season",
+                    &[(key, id.to_string())],
+                    MAX_METADATA,
+                )
+                .await?;
+            (episode_aid(&body, key, id, cid)?, 1)
+        } else {
+            let body = self
+                .get(
+                    "/x/web-interface/view",
+                    &[("bvid", media_id.clone())],
+                    MAX_METADATA,
+                )
+                .await?;
+            view_part(&body, &media_id, cid)?
+        };
+        let body = self.get(DM_VIEW, &dm_query(aid, cid), MAX_METADATA).await?;
         let (segment_ms, segment_count) =
             segment::segment_layout(&body).map_err(|_| Failure::Malformed)?;
         Ok(Metadata {
@@ -110,7 +178,7 @@ impl Source {
     async fn segment(&self, ticket: Ticket) -> Result<Vec<u8>, Failure> {
         let [kind, oid, pid] = dm_query(ticket.aid, ticket.cid);
         self.get(
-            "/x/v2/dm/web/seg.so",
+            DM_SEGMENT,
             &[kind, oid, pid, ("segment_index", ticket.index.to_string())],
             segment::MAX_SEGMENT_BYTES,
         )
@@ -129,6 +197,7 @@ fn dm_query(aid: u64, cid: u64) -> [(&'static str, String); 3] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum Failure {
+    LoginExpired,
     Timeout,
     Transport,
     Http,
@@ -137,6 +206,72 @@ enum Failure {
     TooLarge,
     Malformed,
     PartNotFound,
+}
+
+pub(crate) fn pgc_query(media_id: &str) -> Option<(&'static str, u64)> {
+    let (key, digits) = if let Some(ep) = media_id.strip_prefix("ep") {
+        ("ep_id", ep)
+    } else {
+        ("season_id", media_id.strip_prefix("ss")?)
+    };
+    let id = digits.parse::<u64>().ok()?;
+    (id > 0 && id <= 9_007_199_254_740_991 && digits == id.to_string()).then_some((key, id))
+}
+
+#[derive(Deserialize)]
+struct SeasonView {
+    code: i64,
+    result: Option<Season>,
+}
+
+#[derive(Deserialize)]
+struct Season {
+    season_id: u64,
+    #[serde(default)]
+    episodes: Vec<Episode>,
+    #[serde(default)]
+    section: Vec<Section>,
+}
+
+#[derive(Deserialize)]
+struct Section {
+    #[serde(default)]
+    episodes: Vec<Episode>,
+}
+
+#[derive(Deserialize)]
+struct Episode {
+    id: u64,
+    #[serde(default)]
+    aid: u64,
+    #[serde(default)]
+    cid: u64,
+}
+
+fn episode_aid(body: &[u8], key: &str, id: u64, cid: u64) -> Result<u64, Failure> {
+    let view: SeasonView = serde_json::from_slice(body).map_err(|_| Failure::Malformed)?;
+    if view.code != 0 {
+        return Err(Failure::Http);
+    }
+    let season = view.result.ok_or(Failure::Malformed)?;
+    if season.season_id == 0 || (key == "season_id" && season.season_id != id) {
+        return Err(Failure::PartNotFound);
+    }
+    let mut matches = season
+        .episodes
+        .into_iter()
+        .chain(
+            season
+                .section
+                .into_iter()
+                .flat_map(|section| section.episodes),
+        )
+        .filter(|ep| ep.cid == cid && ep.id != 0 && ep.aid != 0 && (key != "ep_id" || ep.id == id));
+    let episode = matches.next().ok_or(Failure::PartNotFound)?;
+    if matches.any(|other| other.id != episode.id || other.aid != episode.aid) {
+        return Err(Failure::Malformed);
+    }
+    Ok(episode.aid)
 }
 
 impl Failure {
@@ -249,7 +384,7 @@ impl Diagnostics {
 }
 
 pub struct Observation<'a> {
-    pub bvid: &'a str,
+    pub media_id: &'a str,
     pub page: u32,
     pub cid: Option<u64>,
     pub ready: bool,
@@ -305,19 +440,19 @@ impl Driver {
             self.suspend();
             return (diagnostics, vec![]);
         };
-        if let Some((bvid, current_cid)) = &self.identity {
-            if bvid != observation.bvid || *current_cid != cid {
+        if let Some((media_id, current_cid)) = &self.identity {
+            if media_id != observation.media_id || *current_cid != cid {
                 self.suspend();
                 self.metadata = None;
                 self.conflicted = true;
                 return (diagnostics, vec![]);
             }
         } else {
-            let bvid = observation.bvid.to_owned();
-            self.identity = Some((bvid.clone(), cid));
+            let media_id = observation.media_id.to_owned();
+            self.identity = Some((media_id.clone(), cid));
             let source = source.clone();
             self.metadata = Some(Job::spawn(runtime, async move {
-                source.metadata(bvid, cid).await
+                source.metadata(media_id, cid).await
             }));
         }
         if let Some(result) = self.metadata.as_mut().and_then(Job::poll) {
@@ -402,6 +537,43 @@ mod tests {
     const BVID: &str = "BV1nJ411z7fe";
 
     #[test]
+    fn session_header_is_sensitive_and_contains_only_one_cookie() {
+        let header = session_header("test").unwrap();
+        assert!(header.is_sensitive());
+        assert_eq!(header, "SESSDATA=test");
+        for invalid in ["", "a; b=1", "a\nb"] {
+            assert!(session_header(invalid).is_none());
+        }
+    }
+
+    #[test]
+    fn pgc_requires_route_and_player_to_agree() {
+        let season = br#"{"code":0,"result":{"season_id":1172,"episodes":[{"id":21265,"aid":52307583,"cid":91549662}],"section":[{"episodes":[{"id":22,"aid":33,"cid":44}]}]}}"#;
+        assert_eq!(pgc_query("ep21265"), Some(("ep_id", 21265)));
+        assert_eq!(pgc_query("ss1172"), Some(("season_id", 1172)));
+        for invalid in [
+            "ep",
+            "ep0",
+            "ep+1",
+            "ss0001",
+            "ep1&cid=22",
+            "ss9007199254740992",
+        ] {
+            assert_eq!(pgc_query(invalid), None);
+        }
+        assert_eq!(episode_aid(season, "ep_id", 21265, 91549662), Ok(52307583));
+        assert_eq!(episode_aid(season, "season_id", 1172, 44), Ok(33));
+        assert_eq!(
+            episode_aid(season, "season_id", 1173, 44),
+            Err(Failure::PartNotFound)
+        );
+        assert_eq!(
+            episode_aid(season, "ep_id", 21265, 44),
+            Err(Failure::PartNotFound)
+        );
+    }
+
+    #[test]
     fn metadata_maps_a_candidate_to_exactly_one_part() {
         let view = br#"{"code":0,"data":{"bvid":"BV1nJ411z7fe","aid":11,"pages":[{"page":1,"cid":22},{"page":2,"cid":33}]}}"#;
         assert_eq!(view_part(view, BVID, 33), Ok((11, 2)));
@@ -422,7 +594,7 @@ mod tests {
 
     #[tokio::test]
     async fn readiness_route_and_identity_conflict_stop_output() {
-        let source = Source::new().unwrap();
+        let source = Source::new(false).unwrap();
         let runtime = Handle::current();
         let mut driver = Driver::default();
         driver.invalidate();
@@ -435,7 +607,7 @@ mod tests {
         driver.identity = Some((BVID.into(), part.cid));
         driver.result = Some(Ok(Metadata { page: 2, part }));
         let incoming = |page, cid, ready| Observation {
-            bvid: BVID,
+            media_id: BVID,
             page,
             cid,
             ready,
@@ -458,7 +630,7 @@ mod tests {
 
     #[tokio::test]
     async fn seek_and_invalidation_discard_completed_but_unpolled_jobs() {
-        let source = Source::new().unwrap();
+        let source = Source::new(false).unwrap();
         let runtime = Handle::current();
         let mut driver = Driver::default();
         driver.invalidate();
@@ -489,7 +661,7 @@ mod tests {
         driver.segments.push((ticket, completed));
         let (diagnostics, due) = driver.observe(
             Observation {
-                bvid: BVID,
+                media_id: BVID,
                 page: 2,
                 cid: Some(33),
                 ready: true,

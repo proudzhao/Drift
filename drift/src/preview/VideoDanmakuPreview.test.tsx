@@ -18,7 +18,7 @@ type Frame = {
   status: string;
   positionMs: number;
   rate: number;
-  due: { positionMs: number; text: string }[];
+  due: { positionMs: number; text: string; mode?: number }[];
 };
 
 function setup() {
@@ -41,6 +41,34 @@ function setup() {
 }
 
 const comment = (text: string) => [{ positionMs: 2000, text }];
+
+test("places fixed and reverse text without crossing active tracks", () => {
+  const { send } = setup();
+  send(1, { due: [5, 4, 6, 1].map(mode => ({ positionMs: 2000, text: `mode-${mode}`, mode })) });
+  const track = (mode: number) => screen.getByText(`mode-${mode}`).closest<HTMLElement>(".danmaku")!;
+  expect(track(5)).toHaveClass("video-top");
+  expect(track(4)).toHaveClass("video-bottom");
+  expect(track(6)).toHaveClass("video-reverse");
+  const tops = [5, 4, 6, 1].map(mode => parseInt(track(mode).style.top));
+  expect(new Set(tops).size).toBe(4);
+  expect(tops[0]).toBe(Math.min(...tops));
+  expect(tops[1]).toBe(Math.max(...tops));
+});
+
+test("briefly queues bursts, discarding stale or invalidated text", () => {
+  const { send } = setup();
+  const due = Array.from({ length: 6 }, (_, index) => comment(`burst-${index}`)[0]);
+  send(1, { due });
+  expect(screen.queryByText("burst-5")).toBeNull();
+  send(2, { positionMs: 3450 });
+  expect(screen.getByText("burst-5")).toBeVisible();
+  send(3, { revision: 2, due });
+  send(4, { revision: 2, positionMs: 3600 });
+  expect(screen.queryByText("burst-5")).toBeNull();
+  send(5, { revision: 3, due });
+  send(6, { revision: 4, positionMs: 2100 });
+  expect(screen.getByRole("region")).toBeEmptyDOMElement();
+});
 
 test("renders literal text and freezes the same track while paused", () => {
   vi.useFakeTimers();

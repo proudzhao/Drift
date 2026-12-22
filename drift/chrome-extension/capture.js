@@ -7,6 +7,8 @@
     'ended', 'loadedmetadata', 'emptied', 'durationchange'];
 
   function identity() {
+    const mediaId = /^\/bangumi\/play\/((?:ep|ss)[1-9]\d{0,15})\/?$/.exec(location.pathname)?.[1];
+    if (mediaId && Number.isSafeInteger(Number(mediaId.slice(2)))) return { mediaId, page: 1 };
     const bvid = /^\/video\/(BV[\dA-Za-z]{10})(?:\/|$)/.exec(location.pathname)?.[1];
     const page = Number(new URLSearchParams(location.search).get('p') ?? '1');
     if (bvid && Number.isSafeInteger(page) && page > 0 && page <= 0xffffffff) return { bvid, page };
@@ -25,9 +27,10 @@
 
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== 'drift-video-preview') return;
-    const bvid = identity()?.bvid;
+    const initial = identity();
     let player;
     let previousPage;
+    let previousRoute;
     let previousCid;
     let lastSent = -Infinity;
     let needsInvalidate = true;
@@ -36,7 +39,7 @@
     function sample(event) {
       if (left) return;
       const video = identity();
-      if (!bvid || video?.bvid !== bvid) {
+      if (!initial || !video || video.bvid !== initial.bvid) {
         left = true;
         port.postMessage({ kind: 'leave' });
         return;
@@ -44,11 +47,12 @@
       const now = performance.now();
       if (event === 'timeupdate' && now - lastSent < 100) return;
       const cid = player ? readCid() : null;
-      if (needsInvalidate || video.page !== previousPage ||
-          (cid && previousCid && cid !== previousCid) || event === 'emptied') {
+      if (needsInvalidate || video.page !== previousPage || video.mediaId !== previousRoute ||
+          (previousCid && cid !== previousCid) || event === 'emptied') {
         port.postMessage({ kind: 'invalidate' });
         needsInvalidate = false;
         previousPage = video.page;
+        previousRoute = video.mediaId;
         previousCid = cid;
       }
       if (!player || event === 'emptied') return;
@@ -73,7 +77,10 @@
         needsInvalidate = true;
       }
       const video = identity();
-      if (needsInvalidate || video?.bvid !== bvid || video?.page !== previousPage) sample('element');
+      if (needsInvalidate || !video || video.bvid !== initial?.bvid || video.page !== previousPage ||
+          video.mediaId !== previousRoute || (video.mediaId && player && readCid() !== previousCid)) {
+        sample('element');
+      }
     }
 
     const interval = setInterval(inspect, 200);

@@ -24,7 +24,7 @@ function setup(action: Action) {
   return invoke<Setup | null>("chrome_video_setup", { action });
 }
 
-export function VideoSettings() {
+export function VideoSettings({ loggedIn = false }: { loggedIn?: boolean }) {
   const [state, setState] = useState<Setup | null>();
   const [pending, setPending] = useState<Action | null>("status");
   const [error, setError] = useState("");
@@ -86,7 +86,9 @@ export function VideoSettings() {
     <SettingsPage>
       <StatusBanner
         title="跟随 B 站视频"
-        description="在 Google Chrome 中正常播放视频，点击扩展后，Drift 悬浮窗会随播放进度显示弹幕。"
+        description={loggedIn
+          ? "优先使用 Drift 的 B 站登录状态获取弹幕，登录失效时改为匿名获取。"
+          : "当前匿名获取。登录 B 站可获取更完整的视频弹幕。"}
         tone="signal"
       />
       {error ? <StatusBanner actions={refresh} title="操作失败" description={error} tone="danger" /> : null}
@@ -138,7 +140,7 @@ export function VideoSettings() {
             <ol className="m-0 grid list-decimal gap-1.5 py-3 pl-7 pr-3 text-[12px] leading-4 text-[var(--drift-ui-ink-soft)]">
               <li>在 Chrome 地址栏输入 <code className="select-text text-drift-ink">chrome://extensions</code>，打开「开发者模式」。</li>
               <li>点击「加载已解压的扩展程序」，{state.folder.startsWith("/") ? "按 ⌘⇧G 粘贴上方目录路径" : "将上方路径粘贴到文件夹选择窗口的地址栏并按回车"}，选择该文件夹。更新后点击扩展卡片上的重新加载按钮。</li>
-              <li>打开普通 B 站视频，点击「Drift」扩展开始跟随。再次点击或关闭标签页即可停止并返回直播。</li>
+              <li>播放 B 站普通视频、番剧或影视，点击「Drift」扩展开始跟随。再次点击或关闭标签页即可停止并返回直播。</li>
             </ol>
           </SettingsSection>
         </>

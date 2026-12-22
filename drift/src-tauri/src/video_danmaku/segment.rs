@@ -19,6 +19,7 @@ pub(super) enum SegmentError {
     serde(rename_all = "camelCase")
 )]
 pub struct Danmaku {
+    pub mode: u8,
     pub position_ms: u64,
     pub text: String,
 }
@@ -99,8 +100,9 @@ fn decode_entry(mut bytes: &[u8]) -> Result<Option<Danmaku>, SegmentError> {
         .and_then(|text| std::str::from_utf8(text).ok())
         .filter(|text| !text.trim().is_empty());
     Ok(text
-        .filter(|_| mode == 1 && position_ms <= i32::MAX as u64)
+        .filter(|_| matches!(mode, 1..=6) && position_ms <= i32::MAX as u64)
         .map(|text| Danmaku {
+            mode: mode as u8,
             position_ms,
             text: text.into(),
         }))

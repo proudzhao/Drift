@@ -412,6 +412,24 @@ button {
   }
 }
 
+.danmaku.video-reverse {
+  animation-direction: reverse;
+}
+
+.danmaku.video-top,
+.danmaku.video-bottom {
+  left: 50%;
+  width: max-content;
+  max-width: 98%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation-name: drift-fixed;
+}
+
+@keyframes drift-fixed {
+  from, to { transform: translateX(-50%); }
+}
+
 @keyframes drift-across {
   from {
     transform: translateX(0);

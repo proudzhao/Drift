@@ -249,5 +249,6 @@ test("uses a fixed non-animated followed style", () => {
   expect(appCss).toContain("@keyframes drift-across");
   expect(appCss).toContain("@keyframes vertical-chat-fade-in");
   expect(appCss).toContain("@keyframes vertical-chat-row-fade-in");
-  expect(appCss.match(/@keyframes/g)).toHaveLength(3);
+  expect(appCss).toContain("@keyframes drift-fixed");
+  expect(appCss.match(/@keyframes/g)).toHaveLength(4);
 });

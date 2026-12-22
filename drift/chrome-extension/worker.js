@@ -1,5 +1,5 @@
 importScripts('host.js');
-const VIDEO_URL = /^https:\/\/www\.bilibili\.com\/video\/(BV[\dA-Za-z]{10})(?=[/?#]|$)/;
+const VIDEO_URL = /^https:\/\/www\.bilibili\.com\/(?:video\/(BV[\dA-Za-z]{10})|bangumi\/play\/(?:ep|ss)[1-9]\d{0,15})\/?(?:[?#]|$)/;
 const CAPTURE_PORT = 'drift-video-preview';
 const DEFAULT_TITLE = '跟随此视频';
 let active;
@@ -41,7 +41,7 @@ function stop(session) {
 
 function receiveSample(session, message) {
   if (active !== session || session.stopping) return;
-  if (message.kind === 'leave' || message.sample?.bvid && message.sample.bvid !== session.bvid) {
+  if (message.kind === 'leave' || (message.kind === 'sample' && message.sample.bvid !== session.bvid)) {
     stop(session);
     return;
   }
@@ -56,7 +56,21 @@ function readPageCid() {
   if (globalThis.driftVideoCidReader) return;
   globalThis.driftVideoCidReader = true;
   document.addEventListener('drift-video-read-cid', () => {
-    const cid = window.__INITIAL_STATE__?.cid;
+    let cid = window.__INITIAL_STATE__?.cid;
+    const route = /^\/bangumi\/play\/(ep|ss)(\d+)\/?$/.exec(location.pathname);
+    if (route) {
+      let manifest;
+      try { manifest = window.player?.getManifest?.(); } catch {}
+      const info = window.__playinfo__?.result?.play_view_business_info;
+      const episode = info?.episode_info ?? window.__INITIAL_STATE__?.epInfo;
+      const current = manifest?.cid ? manifest : {
+        cid: episode?.cid,
+        episodeId: episode?.ep_id ?? episode?.id,
+        seasonId: info?.season_info?.season_id ?? window.__INITIAL_STATE__?.mediaInfo?.season_id,
+      };
+      const id = route[1] === 'ep' ? current.episodeId : current.seasonId;
+      cid = id && Number(id) !== Number(route[2]) ? null : Number(current.cid);
+    }
     document.dispatchEvent(new CustomEvent('drift-video-cid', {
       detail: Number.isSafeInteger(cid) && cid > 0 ? cid : null,
     }));
@@ -64,10 +78,10 @@ function readPageCid() {
 }
 
 async function start(tab) {
-  const bvid = VIDEO_URL.exec(tab.url ?? '')?.[1];
-  if (!bvid || tab.id === undefined) return;
+  const route = VIDEO_URL.exec(tab.url ?? '');
+  if (!route || tab.id === undefined) return;
   const session = active = {
-    id: crypto.randomUUID(), tabId: tab.id, bvid, sequence: 0, generation: 0,
+    id: crypto.randomUUID(), tabId: tab.id, bvid: route[1], sequence: 0, generation: 0,
   };
   setAction(tab.id, '正在连接 Drift', '…');
   try {
@@ -120,11 +134,15 @@ async function start(tab) {
         case 'ended':
         case 'invalidated': {
           if (session.stopping) break;
-          const state = reply.danmaku?.confirmed && reply.kind === 'sampled' ? '正在跟随'
+          if (reply.kind === 'invalidated' || reply.danmaku?.segmentsLoaded) session.failure = undefined;
+          if (reply.danmaku?.failure) session.failure = reply.danmaku.failure;
+          const state = session.failure === 'part-not-found' ? '剧集或分 P 不匹配，请刷新页面后重试'
+            : session.failure ? '弹幕加载失败，请检查网络和播放权限后重试'
+            : reply.danmaku?.confirmed && reply.kind === 'sampled' ? '正在跟随'
             : reply.danmaku?.confirmed && reply.kind === 'paused' ? '等待播放' : '等待同步';
           if (session.status !== state) {
             session.status = state;
-            setAction(tab.id, `${state} · 点击停止`, 'ON');
+            setAction(tab.id, `${state} · 点击停止`, session.failure ? '!' : 'ON');
           }
           break;
         }
@@ -141,7 +159,7 @@ async function start(tab) {
 
 chrome.action.onClicked.addListener(tab => {
   if (!VIDEO_URL.test(tab.url ?? '')) {
-    if (tab.id !== undefined) setAction(tab.id, '请在 B 站视频页使用', '!');
+    if (tab.id !== undefined) setAction(tab.id, '请打开 B 站普通视频、番剧或影视播放页', '!');
   } else if (!active) {
     void start(tab);
   } else {

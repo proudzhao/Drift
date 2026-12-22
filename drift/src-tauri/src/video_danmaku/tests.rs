@@ -194,7 +194,7 @@ fn playback_rate_and_dense_output_are_bounded_without_replay() {
         let (mut timeline, media) = start();
         timeline.observe(media, sample(0, 0, rate, State::Playing));
         let ticket = timeline.requests()[0];
-        let body = entry(0, "zero").repeat(80);
+        let body = entry(0, "zero").repeat(MAX_DUE + 1);
         accept(&mut timeline, ticket, &body);
         let position = (100.0 * rate) as u64;
         assert_eq!(
@@ -247,6 +247,20 @@ fn end_clears_pending_loads_even_at_same_clock_time() {
         .is_empty());
     assert_eq!(timeline.complete(pending, 200, b""), None);
     assert!(timeline.requests().is_empty());
+}
+
+#[test]
+fn keeps_text_modes_but_not_advanced_or_script_content() {
+    let mut segment = Vec::new();
+    for mode in 0..=9 {
+        segment.extend([0x0a, 5, 0x18, mode, 0x3a, 1, b'a']);
+    }
+    let modes: Vec<_> = decode_segment(&segment)
+        .unwrap()
+        .iter()
+        .map(|item| item.mode)
+        .collect();
+    assert_eq!(modes, [1, 2, 3, 4, 5, 6]);
 }
 
 #[test]

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Archive, BookmarkPlus, CircleHelp, FolderOpen, Hash, Link2, ListChecks, RefreshCw } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import { useSavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
-import { filterSavedRooms } from "../../hooks/control/useSavedRooms";
+import { useSavedRoomDetails, type SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
+import { findRoomSession } from "../../hooks/control/useRoomConnections";
+import { filterSavedRooms, savedRoomAnchorName } from "../../hooks/control/useSavedRooms";
 import type { AppConfig, SavedRoom } from "../../types/config";
 import type { RoomSessionSnapshot } from "../../types/roomSession";
 import type { DanmakuRecordingStatus } from "../../types/recording";
@@ -39,7 +40,8 @@ type RoomSettingsProps = {
   onRetrySession: (session: RoomSessionSnapshot) => void | Promise<void>;
   onRoomIdChange: (roomId: string) => void;
   onRoomSelected: (savedRoomId: string, selected: boolean) => void | Promise<void>;
-  onSaveCurrentRoom: () => void;
+  onRoomDetailsLoaded?: (details: Record<number, SavedRoomDetails>) => void;
+  onSaveCurrentRoom: (anchorName?: string) => void;
   onSaveEditedRoom: () => void;
   onSaveTemporaryRoom: (session: RoomSessionSnapshot) => void | Promise<void>;
   onSearchQueryChange: (query: string) => void;
@@ -78,6 +80,7 @@ export function RoomSettings({
   onRetrySession,
   onRoomIdChange,
   onRoomSelected,
+  onRoomDetailsLoaded,
   onSaveCurrentRoom,
   onSaveEditedRoom,
   onSaveTemporaryRoom,
@@ -97,7 +100,9 @@ export function RoomSettings({
 }: RoomSettingsProps) {
   const [selecting, setSelecting] = useState(false);
   const selectedCount = selectedSavedRoomIds.size;
-  const { details, avatarUrls, refreshing, incomplete, refresh } = useSavedRoomDetails(config.savedRooms);
+  const { details, avatarUrls, refreshing, incomplete, refresh } = useSavedRoomDetails(
+    config.savedRooms, onRoomDetailsLoaded,
+  );
   const filteredSavedRooms = filterSavedRooms(
     config.savedRooms, selectedGroupId, savedRoomSearchQuery, details,
   );
@@ -133,7 +138,11 @@ export function RoomSettings({
             <IconButton
               aria-label="保存当前直播间"
               disabled={!draftRoomId.trim()}
-              onClick={onSaveCurrentRoom}
+              onClick={() => {
+                const session = findRoomSession({ roomId: draftRoomId }, sessions);
+                onSaveCurrentRoom(savedRoomAnchorName(session?.anchorName)
+                  ?? details[Number(draftRoomId)]?.uname);
+              }}
               size="sm"
               title="保存当前直播间"
             >

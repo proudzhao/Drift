@@ -40,8 +40,8 @@ export function useSavedRooms({
     }
   }, [config.savedRoomGroups, selectedSavedRoomGroupId]);
 
-  async function saveCurrentRoom() {
-    await saveRoom(draftRoomId);
+  async function saveCurrentRoom(anchorName?: string) {
+    await saveRoom(draftRoomId, anchorName);
   }
 
   async function saveRoom(roomId: string, anchorName?: string) {
@@ -53,9 +53,7 @@ export function useSavedRooms({
 
     setSavedRoomError("");
     const now = new Date().toISOString();
-    const roomName = anchorName?.trim();
-    const displayName =
-      roomName && roomName !== "未知" ? roomName : `房间 ${roomId}`;
+    const roomName = savedRoomAnchorName(anchorName);
     await saveConfig((current) => {
       const existingRoom = current.savedRooms.find(
         (room) => room.roomId === roomId,
@@ -70,7 +68,8 @@ export function useSavedRooms({
               ? {
                   ...room,
                   anchorName: roomName || room.anchorName,
-                  displayName: room.displayName || displayName,
+                  displayName: hasDefaultRoomName(room) && roomName
+                    ? roomName : room.displayName,
                   updatedAt: now,
                 }
               : room,
@@ -79,7 +78,7 @@ export function useSavedRooms({
             {
               id: createSavedRoomId(),
               roomId,
-              displayName,
+              displayName: roomName ?? "",
               anchorName: roomName,
               groupId: targetGroupId,
               updatedAt: now,
@@ -89,6 +88,26 @@ export function useSavedRooms({
 
       return { ...current, savedRooms };
     });
+  }
+
+  async function fillSavedRoomNames(details: Record<number, SavedRoomDetails>) {
+    function missingName(room: SavedRoom) {
+      if (room.displayName) return;
+      const info = details[Number(room.roomId)];
+      return !info?.stale ? savedRoomAnchorName(info?.uname) : undefined;
+    }
+    if (!config.savedRooms.some(missingName)) return;
+    try {
+      await saveConfig((current) => ({
+        ...current,
+        savedRooms: current.savedRooms.map((room) => {
+          const name = missingName(room);
+          return name ? { ...room, displayName: name, anchorName: name } : room;
+        }),
+      }));
+    } catch {
+      setSavedRoomError("主播名保存失败，下次刷新时将重试");
+    }
   }
 
   async function deleteSavedRoom(savedRoomId: string) {
@@ -252,6 +271,7 @@ export function useSavedRooms({
     renameSavedRoomGroup,
     savedRoomError,
     savedRoomSearchQuery,
+    fillSavedRoomNames,
     saveCurrentRoom,
     saveRoom,
     saveEditedRoom,
@@ -261,6 +281,15 @@ export function useSavedRooms({
     setSelectedSavedRoomGroupId,
     startEditSavedRoom,
   };
+}
+
+export function savedRoomAnchorName(name?: string) {
+  const trimmed = name?.trim();
+  return trimmed && trimmed !== "未知" ? trimmed : undefined;
+}
+
+export function hasDefaultRoomName(room: SavedRoom) {
+  return !room.displayName || room.displayName === `房间 ${room.roomId}`;
 }
 
 export function filterSavedRooms(

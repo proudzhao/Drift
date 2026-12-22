@@ -11,6 +11,56 @@ const files = new Map(Object.entries(bundle.resources).map(([source, target]) =>
 const resource = name => read(files.get(`chrome-extension/${name}`));
 const manifest = JSON.parse(resource('manifest.json'));
 
+test('follow BV, episode and season pages only on the expected origin', () => {
+  const pattern = runInNewContext(`${resource('worker.js')}\nVIDEO_URL`, {
+    chrome: { action: { onClicked: { addListener() {} } } }, importScripts() {},
+  });
+  for (const path of ['video/BV15es76gEgL/?p=2', 'bangumi/play/ep21265', 'bangumi/play/ss1172?from=home']) {
+    assert.ok(pattern.test(`https://www.bilibili.com/${path}`));
+  }
+  for (const url of ['https://example.org/bangumi/play/ep21265', 'https://www.bilibili.com/bangumi/play/ep0',
+    'https://www.bilibili.com/bangumi/play/ss1172/other']) assert.ok(!pattern.test(url));
+});
+
+test('capture ignores stale episode data and invalidates on season CID changes', () => {
+  let connect, inspect;
+  const messages = [];
+  const video = Object.assign(new EventTarget(), {
+    getClientRects: () => [1], currentTime: 1, playbackRate: 1, readyState: 4, seeking: false,
+  });
+  const document = Object.assign(new EventTarget(), { querySelectorAll: () => [video] });
+  const location = { origin: 'https://www.bilibili.com', pathname: '/bangumi/play/ss1172' };
+  const info = { episode_info: { ep_id: 21265, cid: 91549662 }, season_info: { season_id: 1172 } };
+  const window = { __playinfo__: { result: { play_view_business_info: info } } };
+  window.top = window;
+  const context = {
+    window, location, document, Event, CustomEvent, performance, URLSearchParams,
+    chrome: { action: { onClicked: { addListener() {} } }, runtime: {
+      onConnect: { addListener(callback) { connect = callback; } },
+    } },
+    importScripts() {}, setInterval(callback) { inspect = callback; },
+  };
+  runInNewContext(`${resource('worker.js')}\nreadPageCid()`, context);
+  runInNewContext(resource('capture.js'), context);
+  connect({ name: 'drift-video-preview', onDisconnect: { addListener() {} }, postMessage: msg => messages.push(msg) });
+  assert.equal(messages.at(-1).sample.identity.cid, 91549662);
+  window.player = { getManifest: () => ({ seasonId: 1172, episodeId: 21266, cid: 91549734 }) };
+  inspect();
+  assert.equal(messages.at(-2).kind, 'invalidate');
+  assert.equal(messages.at(-1).sample.identity.cid, 91549734);
+  location.pathname = '/bangumi/play/ep21265';
+  inspect();
+  assert.equal(messages.at(-2).kind, 'invalidate');
+  assert.equal(messages.at(-1).sample.identity.cid, null);
+  location.pathname = '/bangumi/play/ep21266';
+  inspect();
+  assert.equal(messages.at(-1).sample.mediaId, 'ep21266');
+  assert.equal(messages.at(-1).sample.identity.cid, 91549734);
+  location.pathname = '/video/BV15es76gEgL';
+  inspect();
+  assert.equal(messages.at(-1).kind, 'leave');
+});
+
 test('Windows bundles the same local Chrome extension as macOS', () => {
   const windows = JSON.parse(read('tauri.windows.conf.json'));
   assert.deepEqual(windows.bundle.resources, bundle.resources);

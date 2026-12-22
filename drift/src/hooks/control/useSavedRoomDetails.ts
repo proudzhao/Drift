@@ -58,7 +58,9 @@ function useAvatars(details: Details) {
   return urls;
 }
 
-export function useSavedRoomDetails(rooms: SavedRoom[]) {
+export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Details) => void) {
+  const onLoadedRef = useRef(onLoaded);
+  useEffect(() => { onLoadedRef.current = onLoaded; }, [onLoaded]);
   const ids = [...new Set(rooms.map((room) => Number(room.roomId))
     .filter((id) => Number.isSafeInteger(id) && id > 0))].join(",");
   const [details, setDetails] = useState<Details>(() => lastDetails);
@@ -115,6 +117,7 @@ export function useSavedRoomDetails(rooms: SavedRoom[]) {
         }
         lastDetails = results;
         setDetails(results);
+        onLoadedRef.current?.(results);
       }
       running = false;
       setRefreshing(false);
