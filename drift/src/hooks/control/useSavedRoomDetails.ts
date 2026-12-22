@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SavedRoom } from "../../types/config";
 
 export type SavedRoomDetails = {
@@ -13,6 +13,34 @@ export type SavedRoomDetails = {
 type Details = Record<number, SavedRoomDetails>;
 const MINUTE = 60_000;
 const BATCH_SIZE = 20;
+const AVATAR_KEY = "drift-saved-room-avatars-v1";
+type AvatarCache = Record<number, { uid: number; url: string }>;
+
+function readAvatars(ids: string): AvatarCache {
+  const cached: AvatarCache = {};
+  if (!ids) return cached;
+  try {
+    const stored = JSON.parse(localStorage.getItem(AVATAR_KEY) ?? "{}");
+    for (const id of ids.split(",")) {
+      const entry = stored?.[id];
+      if (!Number.isSafeInteger(entry?.uid) || entry.uid <= 0 || typeof entry.url !== "string") continue;
+      let url: URL;
+      try {
+        url = new URL(entry.url);
+      } catch {
+        continue;
+      }
+      if (url.protocol === "https:" && url.hostname.endsWith(".hdslb.com") &&
+          !url.port && !url.username && !url.password) {
+        cached[Number(id)] = { uid: entry.uid, url: url.href };
+      }
+    }
+  } catch {
+    return {};
+  }
+  return cached;
+}
+
 let lastDetails: Details = {};
 const avatars = new Map<number, { url?: string; expires: number }>();
 const pending = new Map<number, Promise<string | undefined>>();
@@ -37,16 +65,17 @@ function loadAvatar(uid: number) {
   return request;
 }
 
-function useAvatars(details: Details) {
-  const [urls, setUrls] = useState<Record<number, string>>({});
+function useAvatars(details: Details, ids: string, incomplete: boolean) {
+  const cached = useMemo(() => readAvatars(ids), [ids]);
+  const [urls, setUrls] = useState<Record<number, string | null>>({});
   useEffect(() => {
     const queue = [...new Set(Object.values(details).map((room) => room.uid))];
     let stopped = false;
     async function worker() {
       while (!stopped && !document.hidden && queue.length) {
         const uid = queue.shift()!;
-        const url = await loadAvatar(uid);
-        if (!stopped && url) {
+        const url = await loadAvatar(uid) ?? null;
+        if (!stopped) {
           setUrls((prev) => prev[uid] === url ? prev : { ...prev, [uid]: url });
         }
       }
@@ -55,7 +84,37 @@ function useAvatars(details: Details) {
     void worker();
     return () => { stopped = true; };
   }, [details]);
-  return urls;
+  const byRoom: Record<number, string | null> = {};
+  const next: AvatarCache = {};
+  for (const id of ids ? ids.split(",").map(Number) : []) {
+    const info = details[id];
+    const previous = cached[id];
+    const uid = info?.uid ?? previous?.uid;
+    if (!uid) {
+      if (incomplete) byRoom[id] = null;
+      continue;
+    }
+    const url = urls[uid] ?? (previous?.uid === uid ? previous.url : undefined);
+    if (url) {
+      byRoom[id] = url;
+      next[id] = { uid, url };
+    } else if (urls[uid] === null) {
+      byRoom[id] = null;
+    }
+  }
+  const serialized = JSON.stringify(next);
+  const hadRooms = useRef(false);
+  useEffect(() => {
+    if (!ids && !hadRooms.current) return;
+    hadRooms.current = Boolean(ids);
+    try {
+      if (ids) localStorage.setItem(AVATAR_KEY, serialized);
+      else localStorage.removeItem(AVATAR_KEY);
+    } catch {
+      return;
+    }
+  }, [ids, serialized]);
+  return byRoom;
 }
 
 export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Details) => void) {
@@ -67,7 +126,7 @@ export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Det
   const [refreshing, setRefreshing] = useState(false);
   const [incomplete, setIncomplete] = useState(false);
   const refresh = useRef<() => void>(() => {});
-  const avatarUrls = useAvatars(details);
+  const avatarUrls = useAvatars(details, ids, incomplete);
 
   useEffect(() => {
     setRefreshing(false);

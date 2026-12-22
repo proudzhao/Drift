@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Check, Ellipsis, Pencil, Trash2, X } from "lucide-react";
 import {
   UNGROUPED_SAVED_ROOM_GROUP_ID,
@@ -31,7 +32,7 @@ export type EditingSavedRoom = {
 };
 
 type SavedRoomListProps = {
-  avatarUrls: Record<number, string>;
+  avatarUrls: Record<number, string | null>;
   commandErrors: Record<string, string>;
   details: Record<number, SavedRoomDetails>;
   editingSavedRoom: EditingSavedRoom | null;
@@ -72,6 +73,18 @@ export function SavedRoomList({
   sessions,
 }: SavedRoomListProps) {
   const [actionsId, setActionsId] = useState<string | null>(null);
+  const [openErrorId, setOpenErrorId] = useState<string | null>(null);
+
+  async function openRoom(roomId: string) {
+    const id = Number(roomId);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    setOpenErrorId(null);
+    try {
+      await openUrl(`https://live.bilibili.com/${id}`);
+    } catch {
+      setOpenErrorId(roomId);
+    }
+  }
   if (rooms.length === 0) {
     return (
       <EmptyState
@@ -101,7 +114,8 @@ export function SavedRoomList({
           const active = session && isNetworkSessionActive(session.status);
           const commandError =
             commandErrors[room.id] ||
-            (session ? commandErrors[session.sessionId] : "");
+            (session ? commandErrors[session.sessionId] : "") ||
+            (openErrorId === room.roomId ? "无法打开直播间，请检查默认浏览器" : "");
 
           return (
             <div
@@ -188,11 +202,19 @@ export function SavedRoomList({
                       type="checkbox"
                     />
                   ) : (
-                    <RoomAvatar
-                      name={anchor || displayName}
-                      roomId={room.roomId}
-                      url={info && avatarUrls[info.uid]}
-                    />
+                    <button
+                      aria-label={`在浏览器打开${anchor || displayName}的直播间`}
+                      className="grid size-10 shrink-0 cursor-pointer overflow-hidden rounded-full border-0 bg-drift-raised p-0 transition-shadow hover:ring-2 hover:ring-drift-signal/50 focus-visible:ring-2 focus-visible:ring-drift-signal"
+                      onClick={() => void openRoom(room.roomId)}
+                      title="在浏览器打开直播间"
+                      type="button"
+                    >
+                      <RoomAvatar
+                        name={anchor || displayName}
+                        roomId={room.roomId}
+                        url={avatarUrls[Number(room.roomId)]}
+                      />
+                    </button>
                   )}
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
                     <div className="mist-room-headline flex min-w-0 items-center gap-x-2 gap-y-0.5">
@@ -316,13 +338,14 @@ function LiveBadge({ info }: { info?: SavedRoomDetails }) {
   );
 }
 
-function RoomAvatar({ name, roomId, url }: { name: string; roomId: string; url?: string }) {
+function RoomAvatar({ name, roomId, url }: { name: string; roomId: string; url?: string | null }) {
   const [failed, setFailed] = useState<string>();
+  if (url === undefined) return null;
   if (url && failed !== url) {
     return (
       <img
         alt={`${name}的头像`}
-        className="size-10 shrink-0 rounded-full object-cover"
+        className="size-10 rounded-full object-cover text-transparent"
         loading="lazy"
         onError={() => setFailed(url)}
         referrerPolicy="no-referrer"

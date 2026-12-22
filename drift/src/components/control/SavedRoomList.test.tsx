@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { expect, test, vi } from "vitest";
 import type { SavedRoom, SavedRoomGroup } from "../../types/config";
 import type { RoomSessionSnapshot } from "../../types/roomSession";
 import type { SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
 import { SavedRoomList, type EditingSavedRoom } from "./SavedRoomList";
+
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 const GROUPS: SavedRoomGroup[] = [
   {
@@ -29,6 +32,7 @@ function renderSavedRoomList(
   editingSavedRoom: EditingSavedRoom | null = null,
   sessions: RoomSessionSnapshot[] = [],
   details: Record<number, SavedRoomDetails> = {},
+  selecting = !Object.keys(details).length,
 ) {
   const callbacks = {
     onConnectRoom: vi.fn(),
@@ -44,13 +48,13 @@ function renderSavedRoomList(
 
   render(
     <SavedRoomList
-      avatarUrls={{ 42: "https://i2.hdslb.com/face.jpg" }}
+      avatarUrls={{ 123456: "https://i2.hdslb.com/face.jpg" }}
       details={details}
       editingSavedRoom={editingSavedRoom}
       groups={GROUPS}
       commandErrors={{}}
       rooms={rooms}
-      selecting={!Object.keys(details).length}
+      selecting={selecting}
       selectedSavedRoomIds={new Set()}
       sessions={sessions}
       {...callbacks}
@@ -96,9 +100,32 @@ test.each([[1, "直播中"], [0, "未开播"], [2, "轮播中"], [3, "未知"]] 
   },
 );
 
+test("uses the cached image before room details arrive without flashing a default avatar", () => {
+  renderSavedRoomList([ROOM, { ...ROOM, id: "room-2", roomId: "900", anchorName: "另一位主播" }], null, [], {}, false);
+  expect(screen.getByAltText("示例主播的头像")).toHaveAttribute("src", "https://i2.hdslb.com/face.jpg");
+  expect(screen.getByRole("button", { name: "在浏览器打开另一位主播的直播间" })).toBeEmptyDOMElement();
+});
+
+test("opens the room from the avatar or its fallback without connecting or selecting", async () => {
+  const user = userEvent.setup();
+  const callbacks = renderSavedRoomList([ROOM], null, [], {
+    123456: { uid: 42, title: "今晚的歌单", uname: "新昵称", liveStatus: 0 },
+  });
+  const image = screen.getByAltText("新昵称的头像");
+  await user.click(image);
+  expect(openUrl).toHaveBeenCalledWith("https://live.bilibili.com/123456");
+  fireEvent.error(image);
+  vi.mocked(openUrl).mockRejectedValueOnce(new Error("no browser"));
+  await user.click(screen.getByRole("button", { name: "在浏览器打开新昵称的直播间" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("无法打开直播间");
+  expect(callbacks.onConnectRoom).not.toHaveBeenCalled();
+  expect(callbacks.onRoomSelected).not.toHaveBeenCalled();
+});
+
 test("selects without connecting and keeps connect, edit, and delete callbacks", async () => {
   const user = userEvent.setup();
   const callbacks = renderSavedRoomList([ROOM]);
+  expect(screen.queryByRole("button", { name: /在浏览器打开/ })).not.toBeInTheDocument();
 
   const more = screen.getByRole("button", { name: "更多操作 深夜电台" });
   expect(more).toHaveAttribute("aria-expanded", "false");
