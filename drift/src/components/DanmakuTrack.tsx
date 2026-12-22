@@ -1,4 +1,4 @@
-import { type CSSProperties } from "react";
+import { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { DanmakuItem } from "../types/danmaku";
 import { TRACK_HEIGHT } from "../utils/danmakuRuntime";
 import { resolveUsernameColor } from "../utils/usernameColor";
@@ -7,21 +7,37 @@ import { DanmakuMessageContent } from "./DanmakuMessageContent";
 type DanmakuTrackProps = {
   item: DanmakuItem;
   onDone?: (itemId: string) => void;
+  onStart?: (itemId: string, right: number) => void;
   showEmotes: boolean;
   showUsername: boolean;
   topOffset?: number;
   trackCount: number;
 };
 
-export function DanmakuTrack({
+export const DanmakuTrack = memo(function DanmakuTrack({
   item,
   onDone,
+  onStart,
   showEmotes,
   showUsername,
   topOffset = 16,
   trackCount,
 }: DanmakuTrackProps) {
-  const track = item.track % trackCount;
+  const elementRef = useRef<HTMLDivElement>(null);
+  const { motion, id } = item;
+  useLayoutEffect(() => {
+    const element = elementRef.current;
+    if (!element || !motion) return;
+    const start = () => onStart?.(id, motion.startX + element.offsetWidth);
+    const cancel = () => onDone?.(id);
+    element.addEventListener("animationstart", start);
+    element.addEventListener("animationcancel", cancel);
+    return () => {
+      element.removeEventListener("animationstart", start);
+      element.removeEventListener("animationcancel", cancel);
+    };
+  }, [id, motion, onStart, onDone]);
+  const track = motion ? item.track : item.track % trackCount;
   const isSuperChat = item.kind === "super_chat";
   const hasVisibleLargeEmote = Boolean(
     showEmotes &&
@@ -30,7 +46,7 @@ export function DanmakuTrack({
           segment.type === "emote" && Boolean(segment.url) && segment.isLarge,
       ),
   );
-  const anchorToBottom = hasVisibleLargeEmote && track === trackCount - 1;
+  const anchorToBottom = !motion && hasVisibleLargeEmote && track === trackCount - 1;
   const superChatColor = item.superChatColor ?? "#F5A962";
   const className = [
     "danmaku",
@@ -44,12 +60,14 @@ export function DanmakuTrack({
     .join(" ");
   const positionStyle: CSSProperties = anchorToBottom
     ? { bottom: "0px" }
-    : { top: `${track * TRACK_HEIGHT + topOffset}px` };
+    : { top: item.liveTop ?? track * TRACK_HEIGHT + topOffset };
   const style: CSSProperties & {
     "--username-color": string;
     "--super-chat-color"?: string;
+    "--drift-shift"?: string;
   } = {
     ...positionStyle,
+    ...(motion ? { display: "inline-flex", left: motion.startX, "--drift-shift": `${-motion.distance}px` } : {}),
     animationDuration: `${item.duration}s`,
     animationDelay: `${item.delay}s`,
     "--username-color": resolveUsernameColor(item),
@@ -59,6 +77,7 @@ export function DanmakuTrack({
   return (
     <div
       className={className}
+      ref={elementRef}
       onAnimationEnd={(event) => {
         if (event.animationName === "drift-across" || event.animationName === "drift-fixed") {
           onDone?.(item.id);
@@ -68,9 +87,10 @@ export function DanmakuTrack({
     >
       <DanmakuMessageContent
         item={item}
+        liveFontSize={motion?.fontSize}
         showEmotes={showEmotes}
         showUsername={showUsername}
       />
     </div>
   );
-}
+});

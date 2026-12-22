@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DEFAULT_APP_CONFIG, type AppConfig } from "./types/config";
 import type { DanmakuRoomBatch, RoomSessionSnapshot } from "./types/roomSession";
 import App from "./App";
@@ -140,7 +140,29 @@ async function flushHorizontalScheduler() {
   });
 }
 
+beforeEach(() => {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1024);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(240);
+});
+
+test("coalesces stage resizing per frame and cancels pending reads on unmount", () => {
+  vi.useFakeTimers();
+  installIPC(Promise.resolve([]));
+  const height = vi.spyOn(Element.prototype, "clientHeight", "get");
+  const view = render(<App />);
+  height.mockClear();
+  for (let index = 0; index < 5; index++) window.dispatchEvent(new Event("resize"));
+  expect(height).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersToNextFrame());
+  expect(height).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new Event("resize"));
+  view.unmount();
+  act(() => vi.advanceTimersToNextFrame());
+  expect(height).toHaveBeenCalledTimes(1);
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   clearMocks();
   vi.clearAllMocks();
   vi.useRealTimers();

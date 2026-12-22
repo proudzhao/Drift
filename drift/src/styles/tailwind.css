@@ -457,7 +457,7 @@ html[data-drift-theme="light"] {
   overflow-y: auto;
   left: 12px;
   display: grid;
-  width: 225px;
+  width: min(244px, calc(100% - 24px));
   gap: 8px;
   border: 1px solid var(--drift-ui-border);
   border-radius: 9px;
@@ -712,6 +712,11 @@ html[data-drift-theme="light"] {
 }
 
 @media (max-height: 200px) {
+  .drift-overlay-workspace .overlay-mock-panel {
+    gap: 4px;
+    padding: 6px;
+  }
+
   .drift-overlay-workspace .overlay-drawer {
     gap: 3px 6px;
     padding: 4px 8px;

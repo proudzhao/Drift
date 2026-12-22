@@ -1,3 +1,4 @@
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import appCss from "../App.css?raw";
@@ -34,6 +35,7 @@ function installMatchMedia(matches: boolean) {
 }
 
 afterEach(() => {
+  clearMocks();
   if (originalScrollTo) {
     HTMLElement.prototype.scrollTo = originalScrollTo;
   } else {
@@ -41,6 +43,31 @@ afterEach(() => {
   }
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+test("shares one catalog across same-name gifts and falls back on missing IDs", async () => {
+  const lookup = vi.fn(() => ({
+    34391: "https://s1.hdslb.com/a.png",
+    33987: "https://s1.hdslb.com/b.png",
+  }));
+  mockIPC(lookup);
+  const { container } = render(
+    <VerticalChatOverlay
+      items={[34391, 33987, 99999].map((giftId) => item({
+        id: String(giftId), kind: "gift", giftId, giftName: "人气票",
+        giftCount: 2, text: "Alice 送出 人气票 x2",
+      }))}
+      onItemsPruned={() => undefined}
+      showEmotes={false}
+    />,
+  );
+  await waitFor(() => expect(container.querySelectorAll("img")).toHaveLength(2));
+  expect([...container.querySelectorAll("img")].map((icon) => icon.src)).toEqual([
+    "https://s1.hdslb.com/a.png", "https://s1.hdslb.com/b.png",
+  ]);
+  expect(screen.getAllByText("Alice:")).toHaveLength(3);
+  expect(screen.getByText("送出 人气票 x2")).toBeVisible();
+  expect(lookup).toHaveBeenCalledOnce();
 });
 
 test("renders every kind in FIFO DOM order and always shows usernames", () => {

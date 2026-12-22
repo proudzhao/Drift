@@ -215,6 +215,8 @@ fn empty_live_message(
         timestamp,
         gift_name: None,
         gift_count: None,
+        gift_id: None,
+        gift_icon_url: None,
         guard_level: None,
         guard_name: None,
         super_chat_price: None,
@@ -649,17 +651,35 @@ fn sanitize_emote_url(url: &str) -> Option<String> {
         .next()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !is_allowed_emote_host(&host) {
+    if !is_allowed_image_host(&host) {
         return None;
     }
     Some(format!("https://{}", rest))
 }
 
-fn is_allowed_emote_host(host: &str) -> bool {
+fn is_allowed_image_host(host: &str) -> bool {
     host == "hdslb.com"
         || host.ends_with(".hdslb.com")
         || host == "bilibili.com"
         || host.ends_with(".bilibili.com")
+}
+
+pub(super) fn gift_icon_url(raw: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(raw.trim()).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || !is_allowed_image_host(url.host_str()?)
+        || !matches!(
+            url.path().rsplit_once('.')?.1.to_ascii_lowercase().as_str(),
+            "png" | "jpg" | "jpeg"
+        )
+    {
+        return None;
+    }
+    url.set_scheme("https").ok()?;
+    Some(url.to_string())
 }
 
 fn try_extract_gift_message(value: &Value) -> Option<LiveMessage> {
@@ -686,6 +706,8 @@ fn try_extract_gift_message(value: &Value) -> Option<LiveMessage> {
     message.sender_uid = (uid > 0).then_some(uid);
     message.gift_name = Some(gift_name.to_string());
     message.gift_count = Some(count);
+    message.gift_id = u64_field(data, &["giftId", "gift_id"]).filter(|id| *id > 0);
+    message.gift_icon_url = string_path(data, &["gift_info", "img_basic"]).and_then(gift_icon_url);
     Some(message)
 }
 
@@ -1038,6 +1060,8 @@ mod tests {
                 "uid": 42,
                 "uname": "送礼用户",
                 "giftName": "小花花",
+                "giftId": 34016,
+                "gift_info": {"img_basic": "http://s1.hdslb.com/bfs/live/flower.png"},
                 "num": 3,
                 "timestamp": 1710000000
             }
@@ -1051,8 +1075,31 @@ mod tests {
         assert_eq!(message.text, "送礼用户 送出 小花花 x3");
         assert_eq!(message.gift_name.as_deref(), Some("小花花"));
         assert_eq!(message.gift_count, Some(3));
+        assert_eq!(message.gift_id, Some(34016));
+        assert_eq!(
+            message.gift_icon_url.as_deref(),
+            Some("https://s1.hdslb.com/bfs/live/flower.png")
+        );
         assert_eq!(message.sender_uid, Some(42));
         assert_eq!(message.current_room_fan_medal, None);
+    }
+
+    #[test]
+    fn gift_keeps_id_and_text_when_image_is_unusable() {
+        for url in [
+            "https://hdslb.com.example.org/a.png",
+            "https://s1.hdslb.com/a.gif",
+            "https://s1.hdslb.com/a.webp",
+            "",
+        ] {
+            let message = try_extract_gift_message(&serde_json::json!({
+                "data": {"gift_id": "34391", "gift_name": "人气票", "gift_info": {"img_basic": url}}
+            }))
+            .unwrap();
+            assert_eq!(message.gift_id, Some(34391));
+            assert_eq!(message.gift_icon_url, None);
+            assert_eq!(message.text, "匿名用户 送出 人气票 x1");
+        }
     }
 
     #[test]

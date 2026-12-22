@@ -12,7 +12,8 @@ test("keeps its left panel layout marker and optional workspace class", () => {
       totalGenerated={0}
       onStart={vi.fn()}
       onStop={vi.fn()}
-      onBurst={vi.fn()}
+      kinds={["danmaku"]}
+      onKindsChange={vi.fn()}
       onRateChange={vi.fn()}
     />,
   );
@@ -28,10 +29,10 @@ test("keeps its left panel layout marker and optional workspace class", () => {
   );
 });
 
-test("keeps start, burst and rate callbacks", async () => {
+test("selects multiple kinds and keeps start and rate callbacks", async () => {
   const user = userEvent.setup();
   const onStart = vi.fn();
-  const onBurst = vi.fn();
+  const onKindsChange = vi.fn();
   const onRateChange = vi.fn();
   render(
     <MockDanmakuPanel
@@ -40,18 +41,22 @@ test("keeps start, burst and rate callbacks", async () => {
       totalGenerated={0}
       onStart={onStart}
       onStop={vi.fn()}
-      onBurst={onBurst}
+      kinds={["danmaku", "guard"]}
+      onKindsChange={onKindsChange}
       onRateChange={onRateChange}
     />,
   );
 
   await user.click(screen.getByRole("button", { name: "启动 Mock" }));
-  await user.click(screen.getByRole("button", { name: "模拟弹幕爆发" }));
+  expect(screen.queryByRole("button", { name: /爆发/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "普通弹幕", pressed: true }));
+  expect(onKindsChange).toHaveBeenLastCalledWith(["guard"]);
+  await user.click(screen.getByRole("button", { name: "礼物", pressed: false }));
+  expect(onKindsChange).toHaveBeenLastCalledWith(["danmaku", "guard", "gift"]);
   fireEvent.change(screen.getByRole("slider", { name: "Mock 弹幕速率" }), {
     target: { value: "75" },
   });
   expect(onStart).toHaveBeenCalledOnce();
-  expect(onBurst).toHaveBeenCalledOnce();
   expect(onRateChange).toHaveBeenCalledWith(75);
   expect(screen.getByRole("slider", { name: "Mock 弹幕速率" })).toHaveAttribute(
     "min",
@@ -67,9 +72,10 @@ test("keeps start, burst and rate callbacks", async () => {
   );
 });
 
-test("forwards the stop callback when Mock is active", async () => {
+test("keeps at least one kind selected and allows changes while running", async () => {
   const user = userEvent.setup();
   const onStop = vi.fn();
+  const onKindsChange = vi.fn();
   render(
     <MockDanmakuPanel
       active
@@ -77,11 +83,15 @@ test("forwards the stop callback when Mock is active", async () => {
       totalGenerated={1234}
       onStart={vi.fn()}
       onStop={onStop}
-      onBurst={vi.fn()}
+      kinds={["super_chat"]}
+      onKindsChange={onKindsChange}
       onRateChange={vi.fn()}
     />,
   );
 
+  expect(screen.getByRole("button", { name: "SC", pressed: true })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "舰长" }));
+  expect(onKindsChange).toHaveBeenCalledWith(["super_chat", "guard"]);
   await user.click(screen.getByRole("button", { name: "停止 Mock" }));
   expect(onStop).toHaveBeenCalledOnce();
   expect(screen.getByText("已生成 1,234 条")).toBeVisible();

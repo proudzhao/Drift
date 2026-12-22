@@ -1,8 +1,67 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import appCss from "../App.css?raw";
 import type { DanmakuItem } from "../types/danmaku";
+import * as measure from "../utils/danmakuMeasure";
+import { DanmakuOverlay } from "./DanmakuOverlay";
 import { DanmakuTrack } from "./DanmakuTrack";
+import { createLiveMotion } from "../utils/danmakuRuntime";
+
+test("only builds new horizontal content on entry but refreshes visible content on settings changes", () => {
+  const parts = vi.spyOn(measure, "displayParts");
+  try {
+    const first = item({ motion: createLiveMotion(800, 90, 20, 12) });
+    const second = { ...first, id: "second", user: "Bob", track: 1 };
+    const props = { showEmotes: true, showUsername: false, trackCount: 3 };
+    const { rerender } = render(<DanmakuOverlay {...props} items={[first]} />);
+    parts.mockClear();
+    rerender(<DanmakuOverlay {...props} items={[first, second]} />);
+    expect(parts).toHaveBeenCalledTimes(1);
+    expect(parts).toHaveBeenCalledWith(second, false, true);
+    rerender(<DanmakuOverlay {...props} items={[first]} />);
+    expect(parts).toHaveBeenCalledTimes(1);
+    rerender(<DanmakuOverlay {...props} items={[first]} showUsername />);
+    expect(screen.getByText("Alice:")).toBeInTheDocument();
+  } finally {
+    parts.mockRestore();
+  }
+});
+
+test("uses live motion endpoints, preserves failed emote width and reports start and cancellation", () => {
+  const onStart = vi.fn();
+  const onDone = vi.fn();
+  const motion = createLiveMotion(1136, 240, 20, 12);
+  const message = item({ motion, segments: [
+    { type: "emote", text: "[表情]", width: 2, height: 1, url: "https://example.test/emote.png" },
+  ] });
+  const { container } = render(<DanmakuTrack item={message} showEmotes showUsername={false}
+    trackCount={3} onStart={onStart} onDone={onDone} />);
+  const root = container.querySelector<HTMLElement>(".danmaku")!;
+  expect(root.style.left).toBe("1168px");
+  expect(root.style.getPropertyValue("--drift-shift")).toBe("-1440px");
+  fireEvent(root, new Event("animationstart"));
+  expect(onStart).toHaveBeenCalledWith(message.id, 1168);
+  const emote = screen.getByRole("img");
+  expect(emote).toHaveStyle({ width: "62px" });
+  fireEvent.error(emote);
+  expect(screen.getByText("[表情]")).toHaveStyle({ width: "62px" });
+  fireEvent(root, new Event("animationcancel"));
+  expect(onDone).toHaveBeenCalledWith(message.id);
+});
+
+test("live motion uses the assigned stage position without wrapping or bottom anchoring", () => {
+  const motion = createLiveMotion(800, 90, 20, 12);
+  const message = item({ motion, liveTop: 80, track: 2, segments: [
+    { type: "emote", text: "大表情", isLarge: true, url: "https://example.test/large.png" },
+  ] });
+  const { container, rerender } = render(<DanmakuTrack item={message} showEmotes showUsername={false} trackCount={3} />);
+  const root = container.querySelector(".danmaku");
+  expect(root).toHaveStyle({ top: "80px", left: "832px" });
+  rerender(<DanmakuTrack item={{ ...message, liveTop: 4 }} showEmotes showUsername={false} trackCount={1} />);
+  expect(container.querySelector(".danmaku")).toBe(root);
+  expect(root).toHaveStyle({ top: "4px", left: "832px" });
+});
 
 function item(patch: Partial<DanmakuItem> = {}): DanmakuItem {
   return {
@@ -58,6 +117,32 @@ test.each([
   expect(username).toHaveClass("danmaku-user-prefix");
   expect(username.textContent).toBe("Alice: ");
   expect(screen.getByText("正文")).toHaveClass("danmaku-text-segment");
+});
+
+test("prefers the live gift icon, tries a distinct catalog image, then restores text", async () => {
+  const direct = "https://s1.hdslb.com/live.png";
+  const backup = "https://s1.hdslb.com/catalog.png";
+  const lookup = vi.fn(() => ({ 34016: backup }));
+  mockIPC(lookup);
+  try {
+    const { container } = renderTrack(item({
+      kind: "gift", text: "Alice 送出 小花花 x3", giftName: "小花花",
+      giftId: 34016, giftCount: 3, giftIconUrl: direct,
+    }));
+    const icon = () => container.querySelector("img")!;
+    expect(icon()).toHaveAttribute("src", direct);
+    expect(icon()).toHaveAttribute("referrerpolicy", "no-referrer");
+    expect(container).toHaveTextContent("Alice 送出 小花花 ×3");
+    expect(lookup).not.toHaveBeenCalled();
+    fireEvent.error(icon());
+    await waitFor(() => expect(icon()).toHaveAttribute("src", backup));
+    fireEvent.error(icon());
+    expect(container.querySelector(".danmaku-gift-icon")).toBeNull();
+    expect(screen.getByText("Alice 送出 小花花 x3")).toBeVisible();
+    expect(lookup).toHaveBeenCalledOnce();
+  } finally {
+    clearMocks();
+  }
 });
 
 test.each([

@@ -91,6 +91,10 @@ pub struct LiveMessage {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gift_count: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gift_icon_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub guard_level: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guard_name: Option<String>,
@@ -405,6 +409,8 @@ mod tests {
             timestamp: None,
             gift_name: None,
             gift_count: None,
+            gift_id: None,
+            gift_icon_url: None,
             guard_level: None,
             guard_name: None,
             super_chat_price: None,

@@ -2,18 +2,38 @@ import type { AppConfig } from "../types/config";
 import type {
   LiveMessage,
   LiveMessageSegment,
+  LiveMotion,
   QueuedLiveMessage,
 } from "../types/danmaku";
 
 export const DANMAKU_FLUSH_INTERVAL_MS = 500;
 export const MIN_TRACK_COUNT = 3;
 export const TRACK_HEIGHT = 38;
+export type LiveStage = { width: number; height: number; topOffset: number };
+
+export function liveTrackCapacity(layout: { height: number; step: number }, contentHeight: number) {
+  return Math.max(0, 1 + Math.floor((layout.height - contentHeight) / layout.step));
+}
+
+export function createLiveLayout(stage: LiveStage, fontSize: number) {
+  const height = stage.width > 0 ? Math.max(0, stage.height - stage.topOffset) : 0;
+  const step = Math.max(TRACK_HEIGHT, fontSize + 4);
+  return { height, step, top: stage.topOffset, count: liveTrackCapacity({ height, step }, fontSize) };
+}
+
+export const GUARD_DURATION_MS = 6000;
+export const GUARD_QUEUE_LIMIT = 3;
+
+export function guardLaneCount(trackCount: number) {
+  return Math.min(4, Math.ceil(trackCount / 2), trackCount - 1);
+}
+
 export const ONLINE_RANK_BAR_HEIGHT = 22;
 export const MAX_PENDING_QUEUE = 200;
 export const MAX_REQUEUE_ROUNDS = 6;
 export const MAX_REQUEUE_LATENCY_MS = 3000;
 
-const MIN_LANE_GAP_PX = 120;
+export const MIN_LANE_GAP_PX = 120;
 const EMOTE_RENDER_HEIGHT_RATIO = 1.55;
 const EMOTE_RENDER_MAX_HEIGHT = 34;
 const LARGE_EMOTE_RENDER_HEIGHT_RATIO = 2.4;
@@ -59,14 +79,14 @@ export function calcDensityLimits(
   const cfg = DENSITY_PER_TRACK[density];
   return {
     maxItems: Math.max(
-      MIN_TRACK_COUNT,
+      Math.min(MIN_TRACK_COUNT, trackCount),
       Math.ceil(cfg.itemsPerTrack * trackCount),
     ),
     perFlush: Math.max(1, Math.ceil(cfg.perFlushPerTrack * trackCount)),
   };
 }
 
-function estimateTextWidth(text: string, fontSize: number) {
+export function estimateTextWidth(text: string, fontSize: number) {
   return Array.from(text).reduce((width, character) => {
     return width + (character.charCodeAt(0) <= 0x7f ? fontSize * 0.56 : fontSize);
   }, 0);
@@ -90,7 +110,10 @@ export function estimateMessageWidth(
     showEmotes && message.segments && message.segments.length > 0
       ? estimateSegmentsWidth(message.segments, fontSize)
       : estimateTextWidth(message.text, fontSize);
-  return Math.max(80, usernameWidth + contentWidth);
+  const giftWidth = message.kind === "gift" && (message.giftIconUrl || message.giftId)
+    ? Math.min(1.4 * fontSize, 34) + 0.6 * fontSize
+    : 0;
+  return Math.max(80, usernameWidth + contentWidth + giftWidth);
 }
 
 function estimateSuperChatWidth(
@@ -125,7 +148,7 @@ function estimateSegmentsWidth(segments: LiveMessageSegment[], fontSize: number)
   }, 0);
 }
 
-function estimateSegmentWidth(segment: LiveMessageSegment, fontSize: number) {
+export function estimateSegmentWidth(segment: LiveMessageSegment, fontSize: number) {
   if (segment.type === "text" || !segment.url) {
     return estimateTextWidth(segment.text, fontSize);
   }
@@ -164,21 +187,58 @@ export function resolveSuperChatDurationMultiplier(price?: number) {
   return 1.3;
 }
 
-export function resolveMessageDuration(
-  message: LiveMessage,
+export function createLiveMotion(
+  viewport: number,
+  width: number,
+  fontSize: number,
   scrollDuration: number,
-  sequence: number,
-) {
-  const baseDuration = scrollDuration + (sequence % 3);
-  if (message.kind !== "super_chat") {
-    return baseDuration;
-  }
-
-  return Math.min(
-    baseDuration *
-      resolveSuperChatDurationMultiplier(message.superChatPrice),
+  scPrice?: number,
+): LiveMotion {
+  const distance = viewport + width + 64;
+  const speed = (viewport + 12 * fontSize + 64) / scrollDuration;
+  const duration = scPrice === undefined ? distance / speed : Math.min(
+    distance / speed * resolveSuperChatDurationMultiplier(scPrice),
     SUPER_CHAT_MAX_SCROLL_DURATION_SECONDS,
   );
+  return { fontSize, startX: viewport + 32, distance, duration, speed: distance / duration };
+}
+
+export type LiveFlight = {
+  track: number;
+  span?: number;
+  height?: number;
+  right: number;
+  startedAt: number;
+  speed: number;
+};
+
+export function nextLiveTrack(
+  flights: Iterable<LiveFlight>,
+  trackCount: number,
+  motion: LiveMotion,
+  now: number,
+  cursor: number,
+  span = 1,
+) {
+  if (trackCount <= 0) return { track: -1, at: Infinity };
+  const available = Array<number>(trackCount).fill(now);
+  const clearance = motion.startX - MIN_LANE_GAP_PX;
+  for (const flight of flights) {
+    const first = Math.max(0, flight.track - span + 1);
+    const end = Math.min(trackCount, flight.track + (flight.span ?? 1));
+    if (first >= end) continue;
+    const exitAt = flight.startedAt + 1000 * flight.right / flight.speed;
+    const safeAt = exitAt - 1000 * Math.max(0, clearance) / Math.max(motion.speed, flight.speed);
+    for (let index = first; index < end; index++) {
+      available[index] = Math.max(available[index], safeAt);
+    }
+  }
+  let track = cursor % trackCount;
+  for (let offset = 1; offset < trackCount; offset++) {
+    const index = (cursor + offset) % trackCount;
+    if (available[index] < available[track]) track = index;
+  }
+  return { track, at: available[track] };
 }
 
 export function ensureLaneAvailability(lanes: number[], trackCount: number) {

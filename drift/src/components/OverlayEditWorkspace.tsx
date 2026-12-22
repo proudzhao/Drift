@@ -4,7 +4,7 @@ import type { RoomSourceOption } from "../types/roomSession";
 import type { ScopedStatsSnapshots } from "../utils/danmakuStats";
 import { DanmakuHistoryDrawer, type HistoryMessage } from "./DanmakuHistoryDrawer";
 import { DanmakuStatsDrawer } from "./DanmakuStatsDrawer";
-import { MockDanmakuPanel } from "./MockDanmakuPanel";
+import { MockDanmakuPanel, type MockDanmakuPanelProps } from "./MockDanmakuPanel";
 import { OverlayControlDock } from "./OverlayControlDock";
 import { IconButton, Tooltip, TooltipProvider } from "./ui";
 
@@ -14,15 +14,7 @@ export type OverlayResizeDirection =
   | "SouthEast"
   | "SouthWest";
 
-export type OverlayMockProps = {
-  active: boolean;
-  rate: number;
-  totalGenerated: number;
-  onStart: () => void;
-  onStop: () => void;
-  onRateChange: (rate: number) => void;
-  onBurst: () => void;
-};
+export type OverlayMockProps = Omit<MockDanmakuPanelProps, "className">;
 
 type OverlayEditWorkspaceProps = {
   historyInitialQuery?: string;

@@ -13,6 +13,7 @@ import { ControlPanel } from "./components/control/ControlPanel";
 import { DanmakuOverlay } from "./components/DanmakuOverlay";
 import { OnlineRankCountOverlay } from "./components/OnlineRankCountOverlay";
 import { VerticalChatOverlay } from "./components/VerticalChatOverlay";
+import { GuardVoyage } from "./components/GuardVoyage";
 import {
   OverlayEditWorkspace,
   type OverlayResizeDirection,
@@ -33,6 +34,8 @@ import type { VerticalFlowStatus } from "./types/verticalFlow";
 import {
   calcDensityLimits,
   calculateTrackCount,
+  guardLaneCount,
+  TRACK_HEIGHT,
 } from "./utils/danmakuRuntime";
 import { classNames } from "./utils/classNames";
 import {
@@ -93,7 +96,10 @@ function App() {
   const [isClickThrough, setIsClickThrough] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
-  const [windowHeight, setWindowHeight] = useState(0);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState(() => ({
+    width: window.innerWidth, height: window.innerHeight, windowHeight: window.innerHeight, topOffset: 16,
+  }));
   const [config, setConfig] = useState<AppConfig>(createInitialConfig);
   const { isInitialReady: roomSessionsReady, sessions: roomSessions } = useRoomSessions({
     enabled: windowLabel === "main",
@@ -102,10 +108,13 @@ function App() {
     enabled: windowLabel === "main",
     roomSessions,
   });
-  const trackCount = calculateTrackCount(windowHeight, onlineRankCounts.length > 0);
-  const videoTrackCount = calculateTrackCount(windowHeight, false);
+  const trackCount = calculateTrackCount(viewport.height, false);
+  const videoTrackCount = calculateTrackCount(viewport.windowHeight, false);
+  const guardHeight = Math.min(viewport.width * 0.2666, guardLaneCount(trackCount) * TRACK_HEIGHT) * 0.9;
   const {
     enqueueLiveBatch,
+    guardAnnouncement,
+    handleMockKindsChange,
     handleMockRateChange,
     historySnapshot,
     items,
@@ -113,6 +122,7 @@ function App() {
     mock,
     pruneVerticalItems,
     removeDanmakuItem,
+    startDanmakuItem,
     roomSources,
     setShowStats,
     setShowHistory,
@@ -121,7 +131,6 @@ function App() {
     startMockDanmaku,
     statsSnapshots,
     stopMockDanmaku,
-    triggerMockBurst,
     verticalFlowStatus,
     verticalItems,
     setVideoFollowing,
@@ -130,7 +139,7 @@ function App() {
     config,
     roomSessions,
     roomSessionsReady,
-    trackCount,
+    stage: viewport,
     windowLabel,
   });
   const videoDensity = calcDensityLimits(config.appearance.density, videoTrackCount);
@@ -331,19 +340,23 @@ function App() {
     });
   }, [windowLabel]);
 
-  useEffect(() => {
-    if (windowLabel !== "main") {
-      return;
-    }
-
-    function updateTrackCount() {
-      setWindowHeight(window.innerHeight);
-    }
-
-    updateTrackCount();
-    window.addEventListener("resize", updateTrackCount);
-    return () => window.removeEventListener("resize", updateTrackCount);
-  }, [windowLabel]);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    let frame: number | undefined;
+    const measureStage = () => {
+      frame = undefined;
+      setViewport({ width: stage.clientWidth, height: stage.clientHeight, windowHeight: window.innerHeight,
+        topOffset: hasOnlineRankCounts ? 4 : 16 });
+    };
+    const resize = () => { frame ??= window.requestAnimationFrame(measureStage); };
+    measureStage();
+    window.addEventListener("resize", resize);
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+    };
+  }, [hasOnlineRankCounts, windowLabel]);
 
   useEffect(() => {
     if (!isEditMode) {
@@ -403,11 +416,13 @@ function App() {
         {
           "--danmaku-font-size": `${config.appearance.fontSize}px`,
           "--danmaku-opacity": config.appearance.opacity,
+          "--guard-height": `${guardHeight}px`,
         } as CSSProperties
       }
     >
       {!videoFollowing && <OnlineRankCountOverlay items={onlineRankCounts} />}
       <div
+        ref={stageRef}
         data-video-status={videoFollowing ? video.status : undefined}
         className={classNames(
           "danmaku-stage",
@@ -433,11 +448,15 @@ function App() {
           <DanmakuOverlay
             items={items}
             onItemDone={removeDanmakuItem}
+            onItemStart={startDanmakuItem}
             showEmotes={config.messageDisplay.showEmotes}
             showUsername={config.appearance.showUsername}
             topOffset={hasOnlineRankCounts ? 4 : 16}
             trackCount={trackCount}
           />
+        )}
+        {!videoFollowing && guardAnnouncement && (
+          <GuardVoyage key={guardAnnouncement.id} message={guardAnnouncement} />
         )}
       </div>
       {isEditMode ? (
@@ -447,7 +466,8 @@ function App() {
             config.mockPanelEnabled
               ? {
                   active: mock.active,
-                  onBurst: triggerMockBurst,
+                  kinds: mock.kinds,
+                  onKindsChange: handleMockKindsChange,
                   onRateChange: handleMockRateChange,
                   onStart: startMockDanmaku,
                   onStop: stopMockDanmaku,

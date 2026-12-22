@@ -88,7 +88,7 @@ vi.mock("./hooks/useDanmakuRuntime", () => ({
     historySnapshot: [],
     items: [],
     messageFlow: config.appearance.messageFlow,
-    mock: { active: false, rate: 50, totalGenerated: 0 },
+    mock: { active: false, kinds: ["danmaku"], rate: 50, totalGenerated: 0 },
     pruneVerticalItems: vi.fn(),
     removeDanmakuItem: vi.fn(),
     roomSources: [],
@@ -123,7 +123,7 @@ vi.mock("./hooks/useDanmakuRuntime", () => ({
       byRoom: {},
     },
     stopMockDanmaku: vi.fn(),
-    triggerMockBurst: vi.fn(),
+    handleMockKindsChange: vi.fn(),
     verticalFlowStatus: {
       active: false,
       policy: config.appearance.verticalOverflowPolicy,

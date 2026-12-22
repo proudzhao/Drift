@@ -4,6 +4,7 @@ import { DanmakuTrack } from "./DanmakuTrack";
 type DanmakuOverlayProps = {
   items: DanmakuItem[];
   onItemDone?: (itemId: string) => void;
+  onItemStart?: (itemId: string, right: number) => void;
   showEmotes: boolean;
   topOffset?: number;
   trackCount: number;
@@ -13,6 +14,7 @@ type DanmakuOverlayProps = {
 export function DanmakuOverlay({
   items,
   onItemDone,
+  onItemStart,
   showEmotes,
   showUsername,
   topOffset,
@@ -28,6 +30,7 @@ export function DanmakuOverlay({
           item={item}
           key={item.id}
           onDone={onItemDone}
+          onStart={onItemStart}
           showEmotes={showEmotes}
           showUsername={showUsername}
           topOffset={topOffset}

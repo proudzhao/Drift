@@ -16,7 +16,14 @@ export type LiveMessageSegment =
       isLarge?: boolean;
     };
 
-export type DisplayMessageItem = {
+type GiftFields = {
+  giftId?: number;
+  giftIconUrl?: string;
+  giftName?: string;
+  giftCount?: number;
+};
+
+export type DisplayMessageItem = GiftFields & {
   id: string;
   kind: LiveMessageKind;
   sourceLabel?: string;
@@ -33,7 +40,18 @@ export type DisplayMessageItem = {
   superChatColor?: string;
 };
 
+export type LiveMotion = {
+  fontSize: number;
+  startX: number;
+  distance: number;
+  duration: number;
+  speed: number;
+};
+
 export type DanmakuItem = DisplayMessageItem & {
+  motion?: LiveMotion;
+  liveTop?: number;
+  sourceSessionId?: string;
   videoPlacement?: "top" | "bottom" | "reverse";
   track: number;
   duration: number;
@@ -45,7 +63,7 @@ export type VerticalChatItem = DisplayMessageItem & {
   createdAt: number;
 };
 
-export type LiveMessage = {
+export type LiveMessage = GiftFields & {
   id: string;
   roomId?: number;
   senderUid?: number;
@@ -57,8 +75,6 @@ export type LiveMessage = {
   segments?: LiveMessageSegment[];
   isSelf?: boolean;
   timestamp?: number;
-  giftName?: string;
-  giftCount?: number;
   guardLevel?: 1 | 2 | 3;
   guardName?: "总督" | "提督" | "舰长";
   superChatPrice?: number;
@@ -77,6 +93,11 @@ export type QueuedLiveMessage = LiveMessage & {
   sourceRoomId?: number;
   sourceAnchorName?: string;
   sourceFanMedalName?: string;
+};
+
+export type GuardAnnouncement = QueuedLiveMessage & {
+  kind: "guard";
+  guardLevel: 1 | 2 | 3;
 };
 
 export type SendDanmakuStatus = {

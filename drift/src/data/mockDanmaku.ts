@@ -1,4 +1,8 @@
-import type { DanmakuItem, LiveMessage } from "../types/danmaku";
+import type { DanmakuItem, LiveMessage, LiveMessageKind } from "../types/danmaku";
+
+export const MOCK_KINDS: readonly LiveMessageKind[] = [
+  "danmaku", "gift", "super_chat", "guard",
+];
 
 type MockSegmentedMessage = {
   text: string;
@@ -132,7 +136,15 @@ const longTexts = [
   "做菜的教程看再多也不如自己动手试试，主播真的适合当老师好好好",
 ];
 
-const mockGifts = ["小花花", "打call", "这个好诶", "牛哇牛哇"];
+const mockGifts = [
+  { giftId: 34016, giftName: "小花花" },
+  { giftId: 34391, giftName: "人气票" },
+  { giftId: 31212, giftName: "打call" },
+  { giftId: 30758, giftName: "这个好诶" },
+  { giftId: 31039, giftName: "牛哇牛哇" },
+  { giftId: 34021, giftName: "小电视飞船" },
+  { giftId: 34980, giftName: "告白气球" },
+];
 const mockGuards = [
   { level: 3, name: "舰长" },
   { level: 2, name: "提督" },
@@ -154,6 +166,9 @@ const mockSuperChats = [
     price: 10,
     duration: 45,
   },
+  { text: "点一首今晚的安可曲！", price: 100, duration: 120 },
+  { text: "一周年快乐，下次直播见！", price: 500, duration: 300 },
+  { text: "感谢这一年的陪伴，祝新巡演顺利！", price: 1000, duration: 600 },
 ] as const;
 
 let mockSeq = 0;
@@ -175,14 +190,6 @@ function buildMockEmoteMessage(id: string, user: string): LiveMessage {
     text: sample.text,
     segments: cloneSegments(sample.segments),
   };
-}
-
-function generateMockEmoteMessage(): LiveMessage {
-  mockSeq += 1;
-  return buildMockEmoteMessage(
-    `mock-emote-${Date.now()}-${mockSeq}`,
-    pick(mockUsers),
-  );
 }
 
 function buildMockSuperChatMessage(id: string, user: string): LiveMessage {
@@ -208,29 +215,18 @@ function superChatColorForPrice(price: number) {
   return "#eff6ff";
 }
 
-function generateMockSuperChatMessage(): LiveMessage {
-  mockSeq += 1;
-  return buildMockSuperChatMessage(
-    `mock-super-chat-${Date.now()}-${mockSeq}`,
-    pick(mockUsers),
-  );
-}
-
-/** 生成一条可注入 pendingMessagesRef 的 mock 消息 */
-export function generateMockMessage(): LiveMessage {
+export function generateMockMessage(kind: LiveMessageKind): LiveMessage {
   mockSeq += 1;
 
   const user = pick(mockUsers);
-  const roll = Math.random();
-
-  if (roll >= 0.97) {
+  if (kind === "super_chat") {
     return buildMockSuperChatMessage(
       `mock-super-chat-${Date.now()}-${mockSeq}`,
       user,
     );
   }
 
-  if (roll >= 0.93) {
+  if (kind === "guard") {
     const guard = pick(mockGuards);
     return {
       id: `mock-guard-${Date.now()}-${mockSeq}`,
@@ -242,20 +238,22 @@ export function generateMockMessage(): LiveMessage {
     };
   }
 
-  if (roll >= 0.82) {
-    const giftName = pick(mockGifts);
+  if (kind === "gift") {
+    const { giftId, giftName } = pick(mockGifts);
     const giftCount = 1 + Math.floor(Math.random() * 5);
     return {
       id: `mock-gift-${Date.now()}-${mockSeq}`,
       kind: "gift",
       user,
       text: `${user} 送出 ${giftName} x${giftCount}`,
+      giftId,
       giftName,
       giftCount,
     };
   }
 
-  if (roll >= 0.72) {
+  const roll = Math.random();
+  if (roll >= 0.88) {
     return buildMockEmoteMessage(`mock-emote-${Date.now()}-${mockSeq}`, user);
   }
 
@@ -274,17 +272,6 @@ export function generateMockMessage(): LiveMessage {
     user,
     text,
   };
-}
-
-/** 一次生成指定数量的 mock 消息（用于爆发测试） */
-export function generateMockBatch(count: number): LiveMessage[] {
-  return Array.from({ length: count }, (_, index) =>
-    index % 20 === 5
-      ? generateMockSuperChatMessage()
-      : index % 12 === 0
-        ? generateMockEmoteMessage()
-        : generateMockMessage(),
-  );
 }
 
 export function createMockDanmakuItems(): DanmakuItem[] {
@@ -316,6 +303,9 @@ export function createMockDanmakuItems(): DanmakuItem[] {
       kind: "gift",
       user: "送礼用户",
       text: "送礼用户 送出 小花花 x3",
+      giftId: 34016,
+      giftName: "小花花",
+      giftCount: 3,
       track: 1,
       duration: 14,
       delay: 2.4,

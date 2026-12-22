@@ -10,7 +10,7 @@ import type { HistoryMessage } from "../components/DanmakuHistoryDrawer";
 import type { DanmakuItem, VerticalChatItem } from "../types/danmaku";
 import type { OnlineRankCountItem } from "../hooks/useOnlineRankCounts";
 import type { RoomSourceOption } from "../types/roomSession";
-import { createFollowedUserPreviewItems } from "../data/mockDanmaku";
+import { createFollowedUserPreviewItems, MOCK_KINDS } from "../data/mockDanmaku";
 import {
   createEmptyScopedStatsSnapshots,
   type ScopedStatsSnapshots,
@@ -481,7 +481,7 @@ export function OverlayScenarioPreview({
   const [showStats, setShowStats] = useState(fixture.showStats);
   const [mockActive, setMockActive] = useState(fixture.mockActive ?? false);
   const [rate, setRate] = useState(50);
-  const [generated, setGenerated] = useState(fixture.mockActive ? 1248 : 0);
+  const [kinds, setKinds] = useState(MOCK_KINDS);
   const theme =
     scenarioId === "overlay-theme-light" ||
     scenarioId === "overlay-vertical-long"
@@ -512,12 +512,13 @@ export function OverlayScenarioPreview({
       ? null
       : {
           active: mockActive,
-          onBurst: () => setGenerated((count) => count + 40),
+          kinds,
+          onKindsChange: setKinds,
           onRateChange: setRate,
           onStart: () => setMockActive(true),
           onStop: () => setMockActive(false),
           rate,
-          totalGenerated: generated,
+          totalGenerated: fixture.mockActive ? 1248 : 0,
         };
 
   return (

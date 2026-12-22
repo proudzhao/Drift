@@ -1,0 +1,43 @@
+import { afterEach, expect, test, vi } from "vitest";
+import type { DisplayMessageItem } from "../types/danmaku";
+import { createDanmakuMeasure, displayParts } from "./danmakuMeasure";
+
+const message: DisplayMessageItem = { id: "a", kind: "danmaku", user: "主播", text: "hi你好😀" };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("uses separate canvas fonts for the source, forced username, SC price and body and bounds the cache", () => {
+  const measureText = vi.fn(() => ({ width: 32.5 }));
+  vi.stubGlobal("CanvasRenderingContext2D", class {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ measureText } as unknown as CanvasRenderingContext2D);
+  const measure = createDanmakuMeasure();
+  const sc = { ...message, kind: "super_chat" as const, sourceLabel: "粉丝牌", followedUser: true, superChatPrice: 30 };
+  const result = measure(sc, 20, false, true);
+  expect(result).toEqual({ width: 195, height: 30 });
+  expect(measureText.mock.calls.flat()).toEqual(["粉丝牌", "SC ¥30", "主播:", "hi你好😀"]);
+  measure(sc, 20, false, true);
+  expect(measureText).toHaveBeenCalledTimes(4);
+  measure(sc, 24, false, true);
+  expect(measureText).toHaveBeenCalledTimes(8);
+  for (let index = 0; index < 512; index++) measure({ ...message, text: String(index) }, 20, false, true);
+  measure(sc, 20, false, true);
+  expect(measureText).toHaveBeenCalledTimes(524);
+});
+
+test("splits gift names once, reserves icon space, and falls back without a canvas", () => {
+  vi.stubGlobal("CanvasRenderingContext2D", undefined);
+  const measure = createDanmakuMeasure();
+  const gift = { ...message, kind: "gift" as const, giftId: 1, giftName: "花", giftCount: 2, text: "主播 送出 花 ×2" };
+  expect(displayParts(gift, true, true)).toMatchObject({ username: "主播: ", text: "送出 花 ×2", gift: { before: "送出 " } });
+  expect(displayParts(gift, false, true).gift?.before).toBe("主播 送出 ");
+  expect(measure(gift, 20, true, false).width).toBeGreaterThan(measure({ ...gift, giftId: undefined }, 20, true, false).width);
+  const mixed = { ...message, segments: [
+    { type: "text" as const, text: "对" },
+    { type: "emote" as const, text: "表情", url: "img", width: 2, height: 1, isLarge: true },
+  ] };
+  expect(measure(mixed, 20, false, true)).toEqual({ width: 118, height: 48 });
+  expect(measure(mixed, 20, false, false)).toEqual({ width: 83, height: 20 });
+});

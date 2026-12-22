@@ -97,6 +97,8 @@ mod tests {
             timestamp: Some(100),
             gift_name: None,
             gift_count: None,
+            gift_id: None,
+            gift_icon_url: None,
             guard_level: None,
             guard_name: None,
             super_chat_price: Some(30),

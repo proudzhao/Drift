@@ -10,6 +10,10 @@ import {
   type UseDanmakuRuntimeResult,
 } from "./useDanmakuRuntime";
 
+function stageRows(count: number) {
+  return { width: 1024, height: 16 + count * 38, topOffset: 16 };
+}
+
 const CONNECTED_SESSIONS: RoomSessionSnapshot[] = [
   {
     sessionId: "current",
@@ -132,7 +136,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -193,7 +197,7 @@ describe("useDanmakuRuntime room batches", () => {
         config: DEFAULT_APP_CONFIG,
         roomSessions,
         roomSessionsReady,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -225,7 +229,7 @@ describe("useDanmakuRuntime room batches", () => {
         config: DEFAULT_APP_CONFIG,
         roomSessions,
         roomSessionsReady,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -250,7 +254,7 @@ describe("useDanmakuRuntime room batches", () => {
         config: DEFAULT_APP_CONFIG,
         roomSessions,
         roomSessionsReady,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -271,7 +275,7 @@ describe("useDanmakuRuntime room batches", () => {
         config: DEFAULT_APP_CONFIG,
         roomSessions,
         roomSessionsReady,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -301,7 +305,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions: [connected("s1", 6), connected("s2", 7)],
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -328,7 +332,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: configWithRules([fanRule()]),
         roomSessions: [connected("current", 6)],
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -350,7 +354,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions: [connected("current", 6)],
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -370,7 +374,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions: [connected("s1", 6), connected("s2", 7)],
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -381,10 +385,14 @@ describe("useDanmakuRuntime room batches", () => {
       vi.advanceTimersByTime(500);
     });
 
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      vi.advanceTimersByTime(200);
+    });
     const ids = [...result.current.items, ...result.current.verticalItems].map(
       (item) => item.id,
     );
-    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(ids).size).toBe(2);
   });
 
   test("keeps a trimmed source label on queued items and omits single-source labels", () => {
@@ -394,7 +402,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -414,6 +422,7 @@ describe("useDanmakuRuntime room batches", () => {
     ]);
 
     act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
       result.current.enqueueLiveBatch({
         ...batch("s1", 6, "不显示", "second"),
         activeSourceCount: 1,
@@ -438,7 +447,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions,
-        trackCount: 5,
+        stage: stageRows(5),
         windowLabel: "main",
       }),
     );
@@ -457,6 +466,12 @@ describe("useDanmakuRuntime room batches", () => {
       vi.advanceTimersByTime(500);
     });
 
+    for (let index = 0; index < 5; index++) {
+      act(() => {
+        result.current.startDanmakuItem(result.current.items[index].id, 0);
+        vi.advanceTimersByTime(100);
+      });
+    }
     const sourceColors = result.current.items.map(
       (item) => item.sourceColorIndex,
     );
@@ -488,7 +503,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: configWithRules([fanRule()]),
         roomSessions: [connected("s1", 6), connected("s2", 7)],
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -525,7 +540,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: configWithRules([fanRule()]),
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -562,7 +577,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -592,7 +607,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config,
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -614,7 +629,7 @@ describe("useDanmakuRuntime room batches", () => {
       useDanmakuRuntime({
         config: DEFAULT_APP_CONFIG,
         roomSessions,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -647,7 +662,7 @@ describe("useDanmakuRuntime flow routing", () => {
       const runtime = useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       });
       useLayoutEffect(() => {
@@ -694,7 +709,7 @@ describe("useDanmakuRuntime flow routing", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -717,7 +732,7 @@ describe("useDanmakuRuntime flow routing", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -744,7 +759,7 @@ describe("useDanmakuRuntime flow routing", () => {
     expect(result.current.statsSnapshot.totalMessages).toBe(1);
   });
 
-  test("keeps open history synchronized when a mock burst routes vertically", () => {
+  test("cycles selected mock kinds at a shared rate and switches while running", () => {
     vi.useFakeTimers();
     const config: AppConfig = {
       ...DEFAULT_APP_CONFIG,
@@ -756,21 +771,386 @@ describe("useDanmakuRuntime flow routing", () => {
     const { result } = renderHook(() =>
       useDanmakuRuntime({
         config,
-        roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        roomSessions: [],
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
 
-    act(() => result.current.setShowHistory(true));
     act(() => {
-      result.current.triggerMockBurst();
-      vi.advanceTimersByTime(500);
+      result.current.setShowHistory(true);
+      result.current.startMockDanmaku();
     });
+    act(() => vi.advanceTimersByTime(80));
+    expect(result.current.historySnapshot.map((item) => item.kind)).toEqual([
+      "danmaku", "gift", "super_chat", "guard",
+    ]);
+    act(() => result.current.handleMockKindsChange(["gift"]));
+    act(() => vi.advanceTimersByTime(420));
 
     expect(result.current.items).toEqual([]);
-    expect(result.current.verticalItems).toHaveLength(4);
-    expect(result.current.historySnapshot).toHaveLength(80);
+    expect(result.current.verticalItems.length).toBeGreaterThan(0);
+    expect(result.current.mock.totalGenerated).toBe(25);
+    expect(result.current.historySnapshot).toHaveLength(25);
+    expect(result.current.historySnapshot.slice(4).every((item) => item.kind === "gift")).toBe(true);
+    act(() => result.current.stopMockDanmaku());
+    act(() => vi.advanceTimersByTime(200));
+    expect(result.current.mock.totalGenerated).toBe(25);
+  });
+});
+
+describe("horizontal admission", () => {
+  function setup() {
+    vi.useFakeTimers();
+    return renderHook(() => useDanmakuRuntime({
+      config: DEFAULT_APP_CONFIG, roomSessions: CONNECTED_SESSIONS, stage: stageRows(2), windowLabel: "main",
+    }));
+  }
+
+  test("admits immediately, spaces a burst and sleeps with an empty queue", () => {
+    const { result } = setup();
+    const idleTimers = vi.getTimerCount();
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("a"), unknownDanmaku("b")]);
+      vi.advanceTimersByTime(0);
+    });
+    expect(result.current.items).toHaveLength(1);
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      vi.advanceTimersByTime(249);
+    });
+    expect(result.current.items).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.items.map((item) => item.track)).toEqual([0, 1]);
+    expect(vi.getTimerCount()).toBe(idleTimers);
+  });
+
+  test("only normal messages expire while waiting for a track; following clears pending work", () => {
+    const { result } = setup();
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("a"), unknownDanmaku("b")]);
+      vi.advanceTimersByTime(500);
+    });
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      vi.advanceTimersByTime(500);
+    });
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[1].id, 0);
+      enqueueBatch(result.current, [unknownDanmaku("c", "expired"), { ...unknownDanmaku("d", "priority"), isSelf: true }]);
+      vi.advanceTimersByTime(3500);
+    });
+    act(() => {
+      result.current.removeDanmakuItem(result.current.items[0].id);
+      vi.advanceTimersByTime(500);
+    });
+    expect(result.current.items.map((item) => item.text)).toEqual(["正文", "priority"]);
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("new")]);
+      result.current.setVideoFollowing(true);
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.items).toEqual([]);
+  });
+
+  test("waits for the real animation start and resumes ahead of a slow SC on the other track", () => {
+    const { result } = setup();
+    act(() => {
+      enqueueBatch(result.current, [
+        { ...unknownDanmaku("sc"), kind: "super_chat", superChatPrice: 2000 },
+        { ...unknownDanmaku("first"), isSelf: true },
+        { ...unknownDanmaku("next"), isSelf: true },
+      ]);
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.items).toHaveLength(1);
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      vi.advanceTimersByTime(250);
+    });
+    expect(result.current.items).toHaveLength(2);
+    const first = result.current.items[1];
+    const motion = first.motion!;
+    const wait = Math.ceil((motion.distance - motion.startX - 32 + 120) / motion.speed * 1000);
+    act(() => {
+      result.current.startDanmakuItem(first.id, 0);
+      vi.advanceTimersByTime(wait - 1);
+    });
+    expect(result.current.items).toHaveLength(2);
+    act(() => vi.advanceTimersByTime(2));
+    expect(result.current.items[2].track).toBe(first.track);
+  });
+});
+
+test.each(["horizontal", "vertical"] as const)("preserves gift fields in %s mode", (messageFlow) => {
+  vi.useFakeTimers();
+  const config = {
+    ...DEFAULT_APP_CONFIG,
+    appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow },
+  };
+  const { result } = renderHook(() => useDanmakuRuntime({
+    config, roomSessions: CONNECTED_SESSIONS, stage: stageRows(3), windowLabel: "main",
+  }));
+  const fields = {
+    giftId: 34016, giftName: "小花花", giftCount: 3,
+    giftIconUrl: "https://s1.hdslb.com/flower.png", text: "甲 送出 小花花 x3",
+  };
+  act(() => enqueueBatch(result.current, [
+    { id: "flower", roomId: 6, user: "甲", kind: "gift", ...fields },
+  ]));
+  act(() => vi.advanceTimersByTime(500));
+  const items = messageFlow === "vertical" ? result.current.verticalItems : result.current.items;
+  expect(items[0]).toMatchObject(fields);
+});
+
+describe("horizontal reflow", () => {
+  function setup(rows = 2) {
+    vi.useFakeTimers();
+    const initialProps = { stage: stageRows(rows), config: DEFAULT_APP_CONFIG, roomSessions: CONNECTED_SESSIONS };
+    const view = renderHook((props) => useDanmakuRuntime({ ...props, windowLabel: "main" }), { initialProps });
+    return { ...view, initialProps };
+  }
+
+  test("reserves adjacent rows for large emotes, then remeasures visible content without a restart", () => {
+    const { result, rerender, initialProps } = setup(3);
+    act(() => {
+      enqueueBatch(result.current, [{ ...unknownDanmaku("large"), segments: [
+        { type: "emote", text: "大", url: "img", isLarge: true },
+      ] }, unknownDanmaku("second")]);
+      vi.advanceTimersByTime(0);
+    });
+    const first = result.current.items[0];
+    act(() => {
+      result.current.startDanmakuItem(first.id, 0);
+      vi.advanceTimersByTime(200);
+    });
+    expect(result.current.items.map((item) => item.liveTop)).toEqual([16, 92]);
+    const config = { ...initialProps.config,
+      appearance: { ...initialProps.config.appearance, fontSize: 32, showUsername: true },
+      messageDisplay: { ...initialProps.config.messageDisplay, showEmotes: false } };
+    rerender({ ...initialProps, config });
+    const updated = result.current.items[0];
+    expect(updated.id).toBe(first.id);
+    expect(updated.motion).toMatchObject({ speed: first.motion!.speed, startX: first.motion!.startX, fontSize: 32 });
+    expect(updated.motion!.distance).not.toBe(first.motion!.distance);
+    expect(updated.motion!.distance / updated.duration).toBeCloseTo(first.motion!.speed);
+  });
+
+  test("narrowing preserves in-flight motion and blocks overtaking while the old item is outside", () => {
+    const { result, rerender, initialProps } = setup(1);
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("first")]);
+      vi.advanceTimersByTime(0);
+    });
+    const first = result.current.items[0];
+    act(() => result.current.startDanmakuItem(first.id, 0));
+    rerender({ ...initialProps, stage: { ...stageRows(1), width: 320 } });
+    act(() => {
+      enqueueBatch(result.current, [{ ...unknownDanmaku("second"), isSelf: true }]);
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current.items).toEqual([first]);
+    act(() => vi.advanceTimersByTime(7000));
+    expect(result.current.items[1].motion?.startX).toBe(352);
+  });
+
+  test("moves displaced items up when safe, retires ordinary overflow and never wraps", () => {
+    const { result, rerender, initialProps } = setup(3);
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("first"), unknownDanmaku("second"), unknownDanmaku("third")]);
+      vi.advanceTimersByTime(0);
+    });
+    for (const index of [0, 1]) act(() => {
+      result.current.startDanmakuItem(result.current.items[index].id, 0);
+      vi.advanceTimersByTime(200);
+    });
+    const [first, second, third] = result.current.items;
+    act(() => result.current.removeDanmakuItem(second.id));
+    rerender({ ...initialProps, stage: { ...stageRows(2), topOffset: 4 } });
+    expect(result.current.items[1]).toMatchObject({ id: third.id, track: 1, liveTop: 42, motion: third.motion });
+    rerender({ ...initialProps, stage: stageRows(1) });
+    expect(result.current.items.map((item) => item.id)).toEqual([first.id]);
+    rerender(initialProps);
+    expect(result.current.items).toEqual([first]);
+  });
+
+  test("shrinking the window suspends protected progress and restores it only once", () => {
+    const { result, rerender, initialProps } = setup(3);
+    act(() => {
+      result.current.setShowHistory(true);
+      result.current.setShowStats(true);
+      enqueueBatch(result.current, [unknownDanmaku("first")]);
+      vi.advanceTimersByTime(0);
+    });
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      enqueueBatch(result.current, [{ ...unknownDanmaku("sc"), kind: "super_chat", superChatPrice: 1000 }]);
+      vi.advanceTimersByTime(200);
+    });
+    const sc = result.current.items[1];
+    act(() => {
+      result.current.startDanmakuItem(sc.id, 0);
+      vi.advanceTimersByTime(400);
+    });
+    rerender({ ...initialProps, stage: stageRows(1) });
+    expect(result.current.items).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(6000));
+    rerender(initialProps);
+    act(() => vi.advanceTimersByTime(0));
+    const restored = result.current.items.find((item) => item.id === sc.id)!;
+    expect(restored.motion?.startX).toBeCloseTo(sc.motion!.startX - 0.4 * sc.motion!.speed);
+    expect(restored.duration).toBeCloseTo(sc.duration - 0.4);
+    expect(result.current.historySnapshot).toHaveLength(2);
+    expect(result.current.statsSnapshot.kindCounts.super_chat).toBe(1);
+  });
+
+  test("zero space expires ordinary entries and clears suspended items when their session leaves", () => {
+    const { result, rerender, initialProps } = setup(0);
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("expired"), { ...unknownDanmaku("self"), isSelf: true }]);
+      vi.advanceTimersByTime(4000);
+    });
+    expect(result.current.items).toEqual([]);
+    rerender({ ...initialProps, stage: stageRows(2) });
+    act(() => vi.advanceTimersByTime(0));
+    expect(result.current.items[0].isSelf).toBe(true);
+    rerender(initialProps);
+    expect(result.current.items).toEqual([]);
+    rerender({ ...initialProps, stage: stageRows(2), roomSessions: [connected("another", 7)] });
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current.items).toEqual([]);
+  });
+});
+
+describe("guard voyages", () => {
+  function guard(user: string): LiveMessage {
+    return { id: user, user, text: `${user} 开通 舰长`, roomId: 6, kind: "guard", guardLevel: 3 };
+  }
+
+  function setup(roomSessions = CONNECTED_SESSIONS, config = DEFAULT_APP_CONFIG) {
+    vi.useFakeTimers();
+    return renderHook((props) => useDanmakuRuntime({ ...props, stage: stageRows(3), windowLabel: "main" }), {
+      initialProps: { config, roomSessions },
+    });
+  }
+
+  test("keeps ordinary and protected tracks moving and admits new items under the voyage", () => {
+    const { result } = setup();
+    act(() => {
+      enqueueBatch(result.current, [unknownDanmaku("first"), unknownDanmaku("second")]);
+      vi.advanceTimersByTime(0);
+    });
+    act(() => {
+      result.current.startDanmakuItem(result.current.items[0].id, 0);
+      vi.advanceTimersByTime(200);
+    });
+    const before = result.current.items;
+    expect(before).toHaveLength(2);
+    act(() => {
+      result.current.startDanmakuItem(before[1].id, 0);
+      enqueueBatch(result.current, [guard("甲"), { ...unknownDanmaku("sc"), kind: "super_chat", superChatPrice: 100 }]);
+      vi.advanceTimersByTime(200);
+    });
+    expect(result.current.guardAnnouncement?.user).toBe("甲");
+    const during = result.current.items;
+    expect(during.slice(0, 2)).toEqual(before);
+    expect(during[2]).toMatchObject({ kind: "super_chat", track: 2 });
+    act(() => {
+      result.current.startDanmakuItem(during[2].id, 0);
+      vi.advanceTimersByTime(6000);
+    });
+    expect(result.current.guardAnnouncement).toBeUndefined();
+    expect(result.current.items).toBe(during);
+  });
+
+  test("plays three arrivals in order, showing overflow as text and counting each arrival once", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.setShowHistory(true);
+      result.current.setShowStats(true);
+      enqueueBatch(result.current, ["甲", "乙", "丙", "丁"].map(guard));
+    });
+    act(() => vi.advanceTimersByTime(5999));
+    expect(result.current.guardAnnouncement?.user).toBe("甲");
+    expect(result.current.items.map((item) => item.user)).toEqual(["丁"]);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current.guardAnnouncement?.user).toBe("乙");
+    act(() => vi.advanceTimersByTime(6000));
+    expect(result.current.guardAnnouncement?.user).toBe("丙");
+    act(() => vi.advanceTimersByTime(6000));
+    expect(result.current.guardAnnouncement).toBeUndefined();
+    expect(result.current.historySnapshot).toHaveLength(4);
+    expect(result.current.statsSnapshot.kindCounts.guard).toBe(4);
+  });
+
+  test("filters before display, clears on hide and does not replay after video following", () => {
+    const config = configWithRules([uidRule("hide")]);
+    const { result, rerender } = setup(CONNECTED_SESSIONS, config);
+    act(() => enqueueBatch(result.current, [{ ...guard("屏蔽"), senderUid: 42 }, guard("甲")]));
+    expect(result.current.guardAnnouncement?.user).toBe("甲");
+    const hidden = { ...config, messageDisplay: { ...config.messageDisplay, showGuard: false } };
+    rerender({ config: hidden, roomSessions: CONNECTED_SESSIONS });
+    act(() => enqueueBatch(result.current, [guard("关闭")]));
+    expect(result.current.guardAnnouncement).toBeUndefined();
+    rerender({ config, roomSessions: CONNECTED_SESSIONS });
+    act(() => {
+      enqueueBatch(result.current, [guard("乙"), guard("丙")]);
+      result.current.setVideoFollowing(true);
+      enqueueBatch(result.current, [guard("丁")]);
+    });
+    act(() => result.current.setVideoFollowing(false));
+    expect(result.current.guardAnnouncement).toBeUndefined();
+  });
+
+  test("keeps only active room arrivals in vertical mode", () => {
+    const config: AppConfig = {
+      ...DEFAULT_APP_CONFIG,
+      appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow: "vertical" },
+    };
+    const second = connected("second", 7);
+    const { result, rerender } = setup([...CONNECTED_SESSIONS, second], config);
+    act(() => {
+      enqueueBatch(result.current, [guard("甲")]);
+      result.current.enqueueLiveBatch(batch("second", 7, "粉丝牌", "乙 开通 提督", {
+        kind: "guard", guardLevel: 2, user: "乙",
+      }));
+    });
+    rerender({ config, roomSessions: [second] });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current.guardAnnouncement?.sourceLabel).toBe("粉丝牌");
+    expect(result.current.verticalItems).toEqual([]);
+    rerender({ config: DEFAULT_APP_CONFIG, roomSessions: [second] });
+    expect(result.current.guardAnnouncement).toBeUndefined();
+  });
+
+  test("falls back to text for an unknown level or reduced motion", () => {
+    const { result } = setup();
+    act(() => enqueueBatch(result.current, [{ ...guard("甲"), guardLevel: undefined }]));
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    try {
+      act(() => enqueueBatch(result.current, [guard("乙")]));
+      act(() => vi.advanceTimersByTime(0));
+      act(() => result.current.startDanmakuItem(result.current.items[0].id, 0));
+      act(() => vi.advanceTimersByTime(1000));
+      expect(result.current.guardAnnouncement).toBeUndefined();
+      expect(result.current.items.map((item) => item.user)).toEqual(["甲", "乙"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("previews high-rate mock guards without a backlog of text", () => {
+    const { result } = setup([]);
+    act(() => {
+      result.current.handleMockKindsChange(["guard"]);
+      result.current.startMockDanmaku();
+    });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current.guardAnnouncement?.kind).toBe("guard");
+    expect(result.current.mock.totalGenerated).toBe(50);
+    expect(result.current.items).toEqual([]);
+    act(() => result.current.stopMockDanmaku());
+    expect(result.current.guardAnnouncement).toBeUndefined();
   });
 });
 
@@ -782,7 +1162,7 @@ describe("useDanmakuRuntime followed users", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -821,7 +1201,7 @@ describe("useDanmakuRuntime followed users", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -861,7 +1241,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -914,7 +1294,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -988,7 +1368,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );
@@ -1037,7 +1417,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
       useDanmakuRuntime({
         config,
         roomSessions: CONNECTED_SESSIONS,
-        trackCount: 3,
+        stage: stageRows(3),
         windowLabel: "main",
       }),
     );

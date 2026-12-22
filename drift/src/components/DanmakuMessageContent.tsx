@@ -1,23 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { lookupGiftIcon } from "../utils/giftIcons";
+import { displayParts } from "../utils/danmakuMeasure";
+import { estimateSegmentWidth } from "../utils/danmakuRuntime";
 import type {
   DisplayMessageItem,
   LiveMessageSegment,
 } from "../types/danmaku";
 
 type Props = {
+  liveFontSize?: number;
   item: DisplayMessageItem;
   showEmotes: boolean;
   showUsername: boolean;
 };
 
 export function DanmakuMessageContent({
+  liveFontSize,
   item,
   showEmotes,
   showUsername,
 }: Props) {
-  const hasVisibleSegments =
-    showEmotes && item.segments && item.segments.length > 0;
-  const shouldShowUsername = showUsername || item.followedUser === true;
+  const { username, text, gift, badge, segments } = displayParts(item, showUsername, showEmotes);
 
   if (item.kind === "super_chat") {
     return (
@@ -27,10 +30,10 @@ export function DanmakuMessageContent({
           label={item.sourceLabel}
         />
         <span className="danmaku-super-chat-badge">
-          {item.superChatPrice ? `SC ¥${item.superChatPrice}` : "SC"}
+          {badge}
         </span>
-        {shouldShowUsername && item.user ? (
-          <span className="danmaku-user-prefix">{item.user}: </span>
+        {username ? (
+          <span className="danmaku-user-prefix">{username}</span>
         ) : null}
         <span className="danmaku-super-chat-text">{item.text}</span>
       </span>
@@ -43,23 +46,69 @@ export function DanmakuMessageContent({
         colorIndex={item.sourceColorIndex}
         label={item.sourceLabel}
       />
-      {shouldShowUsername && item.user ? (
-        <span className="danmaku-user-prefix">{item.user}: </span>
+      {username ? (
+        <span className="danmaku-user-prefix">{username}</span>
       ) : null}
-      {hasVisibleSegments ? (
-        item.segments?.map((segment, index) => (
-          <DanmakuSegment segment={segment} key={`${item.id}-${index}`} />
+      {gift ? (
+        <GiftContent key={item.id} item={item} fallback={text} {...gift} />
+      ) : segments ? (
+        segments.map((segment, index) => (
+          <DanmakuSegment segment={segment} key={`${item.id}-${index}`} liveFontSize={liveFontSize} />
         ))
       ) : (
         <span className="danmaku-text-segment">
-          {stripRenderedUserPrefix(item, shouldShowUsername)}
+          {text}
         </span>
       )}
     </span>
   );
 }
 
-function SourceLabel({
+function GiftContent({ item, fallback, before, after }: {
+  item: DisplayMessageItem; fallback: string; before: string; after: string;
+}) {
+  const { giftId, giftIconUrl } = item;
+  const [src, setSrc] = useState<string | null | undefined>(giftIconUrl);
+
+  useEffect(() => {
+    if (src !== undefined || !giftId) return;
+    let active = true;
+    void lookupGiftIcon(giftId).then((url) => {
+      if (active) setSrc(url && url !== giftIconUrl ? url : null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [giftId, giftIconUrl, src]);
+
+  if (src === null) {
+    return (
+      <span className="danmaku-text-segment">
+        {fallback}
+      </span>
+    );
+  }
+
+  return (
+    <span className="danmaku-text-segment">
+      {before}{src ? (
+        <img
+          alt=""
+          className="danmaku-gift-icon"
+          draggable={false}
+          onError={() => setSrc(giftId && src === giftIconUrl ? undefined : null)}
+          referrerPolicy="no-referrer"
+          src={src}
+        />
+      ) : (
+        <span className="danmaku-gift-icon" />
+      )}
+      {after}
+    </span>
+  );
+}
+
+export function SourceLabel({
   colorIndex,
   label,
 }: {
@@ -76,33 +125,18 @@ function SourceLabel({
   ) : null;
 }
 
-function stripRenderedUserPrefix(
-  item: DisplayMessageItem,
-  shouldShowUsername: boolean,
-) {
-  if (
-    !shouldShowUsername ||
-    !item.user ||
-    (item.kind !== "gift" && item.kind !== "guard")
-  ) {
-    return item.text;
-  }
-
-  const prefix = `${item.user} `;
-  return item.text.startsWith(prefix)
-    ? item.text.slice(prefix.length)
-    : item.text;
-}
-
 type DanmakuSegmentProps = {
   segment: LiveMessageSegment;
+  liveFontSize?: number;
 };
 
-function DanmakuSegment({ segment }: DanmakuSegmentProps) {
+function DanmakuSegment({ segment, liveFontSize }: DanmakuSegmentProps) {
   const [failed, setFailed] = useState(false);
+  const width = liveFontSize && segment.type === "emote" && segment.url
+    ? estimateSegmentWidth(segment, liveFontSize) : undefined;
 
   if (segment.type !== "emote" || !segment.url || failed) {
-    return <span className="danmaku-text-segment">{segment.text}</span>;
+    return <span className="danmaku-text-segment" style={width ? { width, overflow: "hidden", textOverflow: "ellipsis" } : undefined}>{segment.text}</span>;
   }
 
   return (
@@ -113,6 +147,7 @@ function DanmakuSegment({ segment }: DanmakuSegmentProps) {
       onError={() => setFailed(true)}
       referrerPolicy="no-referrer"
       src={segment.url}
+      style={width ? { width } : undefined}
     />
   );
 }

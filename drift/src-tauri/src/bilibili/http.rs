@@ -6,10 +6,63 @@ use super::types::{
 };
 use super::types::{encode_wbi_component, extract_url_file_stem, filter_wbi_value, mixin_key};
 use reqwest::header::{ACCEPT, REFERER, USER_AGENT};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tracing::{debug, warn};
 
 pub(super) const MASTER_INFO_URL: &str = "https://api.live.bilibili.com/live_user/v1/Master/info";
+
+#[derive(serde::Deserialize)]
+struct GiftConfig {
+    list: Vec<GiftEntry>,
+}
+
+#[derive(serde::Deserialize)]
+struct GiftEntry {
+    id: Option<u64>,
+    img_basic: Option<String>,
+}
+
+fn parse_gift_icons(body: &[u8]) -> Result<HashMap<u64, String>, String> {
+    let response = serde_json::from_slice::<ApiResponse<GiftConfig>>(body)
+        .map_err(|error| format!("礼物目录解析失败：{error}"))?;
+    if response.code != 0 {
+        return Err(format!("礼物目录返回错误：{}", response.code));
+    }
+    let data = response.data.ok_or("礼物目录缺少 data 字段")?;
+    let icons: HashMap<_, _> = data
+        .list
+        .into_iter()
+        .filter_map(|gift| {
+            let id = gift.id.filter(|id| *id > 0)?;
+            let icon = super::protocol::gift_icon_url(gift.img_basic.as_deref()?)?;
+            Some((id, icon))
+        })
+        .collect();
+    if icons.is_empty() {
+        return Err("礼物目录缺少可用图标".to_string());
+    }
+    Ok(icons)
+}
+
+#[tauri::command]
+pub(crate) async fn get_gift_icons() -> Result<HashMap<u64, String>, String> {
+    let bytes = reqwest::Client::new()
+        .get("https://api.live.bilibili.com/xlive/web-room/v1/giftPanel/giftConfig")
+        .query(&[("platform", "pc"), ("source", "live")])
+        .header(ACCEPT, "application/json")
+        .header(USER_AGENT, BROWSER_USER_AGENT)
+        .header(REFERER, "https://live.bilibili.com/")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|error| format!("礼物目录请求失败：{error}"))?
+        .bytes()
+        .await
+        .map_err(|error| format!("礼物目录读取失败：{error}"))?;
+    parse_gift_icons(&bytes)
+}
 
 pub(crate) fn parse_anchor_fan_medal_name(
     body: &[u8],
@@ -521,6 +574,23 @@ pub(crate) async fn fetch_buvid() -> Result<DeviceCookie, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gift_icons_distinguish_ids_and_skip_invalid_entries() {
+        let body = r#"{"code":0,"data":{"list":[
+            {"id":34391,"name":"人气票","img_basic":"https://s1.hdslb.com/a.png"},
+            {"id":33987,"name":"人气票","img_basic":"https://s1.hdslb.com/b.png"},
+            {"id":0,"img_basic":"https://s1.hdslb.com/c.png"},
+            {"id":1,"img_basic":"https://example.org/d.png"},
+            {"id":2,"gif":"https://s1.hdslb.com/e.gif"}
+        ]}}"#;
+        let icons = parse_gift_icons(body.as_bytes()).unwrap();
+        assert_eq!(icons.len(), 2);
+        assert_eq!(icons[&34391], "https://s1.hdslb.com/a.png");
+        assert_eq!(icons[&33987], "https://s1.hdslb.com/b.png");
+        assert!(parse_gift_icons(br#"{"code":-1,"data":null}"#).is_err());
+        assert!(parse_gift_icons(br#"{"code":0,"data":{"list":[]}}"#).is_err());
+    }
 
     #[test]
     fn parses_trimmed_fan_medal_for_matching_anchor() {
