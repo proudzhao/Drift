@@ -20,19 +20,19 @@
   <strong><a href="#下载安装">下载</a> · <a href="#视频弹幕">设置 Chrome 视频弹幕</a> · <a href="#观看直播弹幕">连接直播间</a> · <a href="#默认快捷键">默认快捷键</a></strong>
 </p>
 
-![Drift 桌面弹幕样式示意：普通弹幕与带金额标记的醒目留言（SC）](assets/video_mode.png)
+![Drift 桌面弹幕样式示意：普通弹幕、醒目留言（SC）、小花花礼物和舰长上舰动画](assets/video_mode.png)
 
-<p align="center"><sub>图中展示了两种弹幕样式。醒目留言（SC）仅在直播模式下显示。</sub></p>
+<p align="center"><sub>直播弹幕示例：普通弹幕、醒目留言（SC）、礼物和上舰动画。视频跟随模式不显示直播互动消息。</sub></p>
 
 ## 下载安装
 
-按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.2.1)。
+按系统选择安装包，或[查看发布说明和全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.2.2)。
 
 | 系统 | 直接下载 | 安装方式 |
 | --- | --- | --- |
-| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-windows-x64.msi) | 二选一，运行安装程序。 |
-| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
-| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.2.1/drift-1.2.1-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.2.2/drift-1.2.2-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.2.2/drift-1.2.2-windows-x64.msi) | 二选一，运行安装程序。 |
+| Mac · Apple 芯片 | [DMG（Apple Silicon）](https://github.com/proudzhao/Drift/releases/download/v1.2.2/drift-1.2.2-darwin-aarch64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
+| Mac · Intel 处理器 | [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.2.2/drift-1.2.2-darwin-x64.dmg) | 打开磁盘镜像，将 Drift 拖到「应用程序」。 |
 
 **Chrome 扩展已随应用打包**，无需另下插件或编译源码。只看直播弹幕可以跳过扩展设置。
 
@@ -68,7 +68,7 @@
 
 暂停视频时弹幕也会暂停；拖动进度或切换分 P 后，Drift 会清空旧弹幕，按新的播放位置继续显示。
 
-**开发版（尚未发布）** 也可跟随番剧和影视播放页（`/bangumi/play/ep…`、`ss…`），支持同页切集、顶部、底部及反向弹幕。若切集时整个页面重新加载，请再次点击扩展。登录 Drift 的 B 站账号后会优先使用该登录状态获取弹幕，未登录也可使用。扩展不读取 Chrome 登录凭据；实际显示数量受平台返回、弹幕类型和轨道密度限制。
+Drift 也可跟随番剧和影视播放页（`/bangumi/play/ep…`、`ss…`），支持同页切集、顶部、底部及反向弹幕。若切集时整个页面重新加载，请再次点击扩展。登录 Drift 的 B 站账号后会优先使用该登录状态获取弹幕，未登录也可使用。扩展不读取 Chrome 登录凭据；实际显示数量受平台返回、弹幕类型和轨道密度限制。
 
 再次点击扩展图标或关闭视频标签页即可停止。如果已连接直播间，跟随期间直播连接会保留；停止后恢复显示新到的直播弹幕，不补刷之前的消息。
 
