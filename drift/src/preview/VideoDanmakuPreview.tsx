@@ -17,7 +17,7 @@ const STATUS = {
 export function VideoDanmakuPreview() {
   const state = useVideoDanmaku({
     command: "start_video_danmaku_preview",
-    settings: { trackCount: TRACKS, maxItems: 25, perFrame: 25, fontSize: 20, duration: 8 },
+    settings: { trackCount: TRACKS, maxItems: 25, fontSize: 20, duration: 8 },
   });
 
   return (
@@ -28,6 +28,7 @@ export function VideoDanmakuPreview() {
       <div className="video-preview-stage">
         <DanmakuOverlay
           items={state.items}
+          onItemStart={state.startItem}
           onItemDone={state.removeItem}
           showEmotes={false}
           showUsername={false}

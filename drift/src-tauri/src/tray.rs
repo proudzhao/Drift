@@ -119,6 +119,9 @@ fn show_window_by_label(app: &AppHandle, label: &str) -> Result<(), String> {
         .get_webview_window(label)
         .ok_or_else(|| format!("window not found: {}", label))?;
     window.show().map_err(|error| error.to_string())?;
+    if label == "main" {
+        let _ = window_control::edit_dock::sync(app, false);
+    }
     window.set_focus().map_err(|error| error.to_string())
 }
 
@@ -126,5 +129,9 @@ fn hide_window_by_label(app: &AppHandle, label: &str) -> Result<(), String> {
     let window = app
         .get_webview_window(label)
         .ok_or_else(|| format!("window not found: {}", label))?;
-    window.hide().map_err(|error| error.to_string())
+    window.hide().map_err(|error| error.to_string())?;
+    if label == "main" {
+        let _ = window_control::edit_dock::sync(app, false);
+    }
+    Ok(())
 }

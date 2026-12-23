@@ -1,3 +1,4 @@
+import type { RenderLoad, RenderPerformance } from "../utils/renderPerformance";
 import {
   useCallback,
   useEffect,
@@ -9,14 +10,16 @@ import {
   type SetStateAction,
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { HistoryMessage } from "../components/DanmakuHistoryDrawer";
-import { generateMockMessage, MOCK_KINDS } from "../data/mockDanmaku";
+import { HistoryBuffer } from "../utils/danmakuHistory";
+import {
+  generateMockMessage, initialMock, manualMockMessage, randomKind, validMockSettings, weightSum,
+  type MockAction, type MockState,
+} from "../data/mockDanmaku";
 import type { AppConfig } from "../types/config";
 import type {
   DanmakuItem,
   GuardAnnouncement,
   LiveMessage,
-  LiveMessageKind,
   QueuedLiveMessage,
   VerticalChatItem,
 } from "../types/danmaku";
@@ -44,6 +47,7 @@ import {
   MAX_REQUEUE_LATENCY_MS,
   MAX_REQUEUE_ROUNDS,
   nextLiveTrack,
+  trackReadyTimes,
 } from "../utils/danmakuRuntime";
 import { createDanmakuMeasure } from "../utils/danmakuMeasure";
 import { reflowLiveItems, resizeMotion } from "../utils/liveReflow";
@@ -52,13 +56,14 @@ import {
   buildScopedStatsSnapshots,
   createEmptyScopedStatsSnapshots,
   createScopedStatsState,
+  updateScopedOnline,
+  type OnlineSample,
   type DanmakuStatsSnapshot,
   type ScopedStatsSnapshots,
 } from "../utils/danmakuStats";
 import { applyFilterConfig } from "../utils/filterRules";
 import { useVerticalChatRuntime } from "./useVerticalChatRuntime";
 
-const HISTORY_MAX = 300;
 const STATS_REFRESH_INTERVAL_MS = 1000;
 const ROOM_SOURCE_COLOR_COUNT = 5;
 
@@ -116,14 +121,9 @@ function syncSourceColorAssignments(
   }
 }
 
-export type MockState = {
-  active: boolean;
-  kinds: readonly LiveMessageKind[];
-  rate: number;
-  totalGenerated: number;
-};
-
 type UseDanmakuRuntimeParams = {
+  onlineCounts?: OnlineSample[];
+  metrics?: RenderPerformance;
   config: AppConfig;
   roomSessions: RoomSessionSnapshot[];
   roomSessionsReady?: boolean;
@@ -132,11 +132,12 @@ type UseDanmakuRuntimeParams = {
 };
 
 export type UseDanmakuRuntimeResult = {
+  readLoad: () => RenderLoad;
   guardAnnouncement?: GuardAnnouncement;
   clearLiveMessageState: () => void;
   enqueueLiveBatch: (batch: DanmakuRoomBatch) => void;
-  handleMockRateChange: (rate: number) => void;
-  historySnapshot: HistoryMessage[];
+  handleMockAction: (action: MockAction) => void;
+  history: HistoryBuffer;
   items: DanmakuItem[];
   messageFlow: AppConfig["appearance"]["messageFlow"];
   mock: MockState;
@@ -150,16 +151,15 @@ export type UseDanmakuRuntimeResult = {
   setShowHistory: Dispatch<SetStateAction<boolean>>;
   showHistory: boolean;
   showStats: boolean;
-  startMockDanmaku: () => void;
   statsSnapshot: DanmakuStatsSnapshot;
   statsSnapshots: ScopedStatsSnapshots;
-  stopMockDanmaku: () => void;
-  handleMockKindsChange: (kinds: readonly LiveMessageKind[]) => void;
   verticalFlowStatus: VerticalFlowStatus;
   verticalItems: VerticalChatItem[];
 };
 
 export function useDanmakuRuntime({
+  onlineCounts,
+  metrics,
   config,
   roomSessions,
   roomSessionsReady = true,
@@ -195,24 +195,19 @@ export function useDanmakuRuntime({
   const roomSourcesRef = useRef(new Map<number, RoomSourceOption>());
   const displaySequenceRef = useRef(0);
   const sequenceRef = useRef(0);
-  const historyRef = useRef<HistoryMessage[]>([]);
-  const scopedStatsStateRef = useRef(createScopedStatsState(Date.now()));
-  const statsDirtyRef = useRef(false);
-  const [historySnapshot, setHistorySnapshot] = useState<HistoryMessage[]>([]);
+  const [history] = useState(() => new HistoryBuffer());
+  const [scopedStatsStateRef] = useState(() => ({ current: createScopedStatsState() }));
   const [roomSources, setRoomSources] = useState<RoomSourceOption[]>([]);
   const [statsSnapshots, setStatsSnapshots] = useState(() =>
     createEmptyScopedStatsSnapshots(Date.now()),
   );
   const [showHistory, setShowHistory] = useState(false);
   const [showStats, setShowStats] = useState(false);
-  const showHistoryRef = useRef(showHistory);
-  const [mock, setMock] = useState<MockState>({
-    active: false,
-    kinds: MOCK_KINDS,
-    rate: 50,
-    totalGenerated: 0,
-  });
-  showHistoryRef.current = showHistory;
+  const [mock, setMock] = useState(initialMock);
+  const mockStartedAt = useRef(0);
+  const blocked = videoFollowing ? "视频跟随中" : roomSessions.some(session => isNetworkSessionActive(session.status))
+    ? "直播连接中" : undefined;
+  const mockEnabled = config.mockPanelEnabled && windowLabel === "main" && !blocked;
 
   const layout = useMemo(
     () => createLiveLayout(stage, config.appearance.fontSize),
@@ -229,15 +224,39 @@ export function useDanmakuRuntime({
   const items = liveItems;
   const messageFlow = config.appearance.messageFlow;
   const verticalRuntime = useVerticalChatRuntime({
+    metrics,
     active:
       windowLabel === "main" &&
       messageFlow === "vertical" &&
       !videoFollowing &&
-      (hasLiveSource || mock.active),
+      (hasLiveSource || (mockEnabled && mock.active)),
+    drainPending: mockEnabled,
+    visibleRows: Math.max(1, Math.floor((stage.height - 24) / (config.appearance.fontSize * 1.35 + 12))),
     density: config.appearance.density,
     policy: config.appearance.verticalOverflowPolicy,
   });
   const verticalItems = verticalRuntime.items;
+
+  function readLoad(): RenderLoad {
+    if (messageFlow === "vertical") {
+      return {
+        visible: verticalItems.length,
+        pending: verticalRuntime.status.backlog,
+        available: null,
+        waitingMs: verticalRuntime.readWaitMs(),
+        multiplier: verticalRuntime.status.speedMultiplier,
+      };
+    }
+    const { fontSize, scrollDuration } = config.appearance;
+    const motion = createLiveMotion(stage.width, 0, fontSize, scrollDuration);
+    const now = performance.now();
+    const times = trackReadyTimes(flightsRef.current.values(), layout.count, motion, now);
+    return {
+      visible: items.length,
+      pending: priorityMessagesRef.current.length + pendingMessagesRef.current.length + pausedItemsRef.current.length,
+      available: times.filter(time => time <= now).length,
+    };
+  }
 
   const clearGuardAnnouncements = useCallback(() => {
     guardQueueRef.current = [];
@@ -299,16 +318,14 @@ export function useDanmakuRuntime({
     verticalRuntime.clear();
     pausedRulesBySessionRef.current.clear();
     roomSourcesRef.current = new Map();
-    historyRef.current = [];
+    history.clear();
     resetStats();
-    setHistorySnapshot([]);
     setRoomSources([]);
   }
 
   function resetStats() {
     const now = Date.now();
     scopedStatsStateRef.current = createScopedStatsState(now);
-    statsDirtyRef.current = false;
     setStatsSnapshots(createEmptyScopedStatsSnapshots(now));
   }
 
@@ -322,10 +339,6 @@ export function useDanmakuRuntime({
 
     for (const message of messages) {
       const currentConfig = configRef.current;
-      if (!isMessageTypeVisible(message, currentConfig)) {
-        continue;
-      }
-
       const pausedFanMedalRuleIds = message.sourceSessionId
         ? (pausedRulesBySessionRef.current.get(message.sourceSessionId) ?? new Set())
         : new Set<string>();
@@ -379,46 +392,18 @@ export function useDanmakuRuntime({
     return accepted;
   }
 
-  function pushToHistory(messages: QueuedLiveMessage[]) {
-    for (const msg of messages) {
-      historyRef.current.push({
-        id: msg.id,
-        kind: msg.kind,
-        sourceAnchorName: msg.sourceAnchorName,
-        sourceFanMedalName: msg.sourceFanMedalName,
-        sourceRoomId: msg.sourceRoomId,
-        user: msg.user,
-        text: msg.text,
-        timestamp: Date.now(),
-      });
-    }
-    if (historyRef.current.length > HISTORY_MAX) {
-      historyRef.current.splice(
-        0,
-        historyRef.current.length - HISTORY_MAX,
-      );
-    }
-    if (showHistoryRef.current) {
-      setHistorySnapshot([...historyRef.current]);
-    }
-  }
-
-  function pushToStats(messages: QueuedLiveMessage[]) {
-    if (messages.length === 0) {
-      return;
-    }
-
-    appendScopedStats(scopedStatsStateRef.current, messages);
-    statsDirtyRef.current = true;
-  }
-
-  function refreshStatsSnapshot(force = false) {
-    if (!force && !statsDirtyRef.current) {
-      return;
-    }
-
-    setStatsSnapshots(buildScopedStatsSnapshots(scopedStatsStateRef.current));
-    statsDirtyRef.current = false;
+  function pushToHistory(messages: SourcedLiveMessage[], timestamp: number) {
+    history.append(messages.map(msg => ({
+      id: msg.id,
+      kind: msg.kind,
+      sourceAnchorName: msg.sourceAnchorName,
+      sourceFanMedalName: msg.sourceFanMedalName,
+      sourceRoomId: msg.sourceRoomId,
+      user: msg.user,
+      senderUid: msg.senderUid,
+      text: msg.text,
+      timestamp,
+    })));
   }
 
   function registerRoomSources(messages: QueuedLiveMessage[]) {
@@ -470,14 +455,17 @@ export function useDanmakuRuntime({
   function trimPendingMessages() {
     const excess = pendingMessagesRef.current.length - MAX_PENDING_QUEUE;
     if (excess > 0) {
+      metrics?.drop(excess);
       pendingMessagesRef.current.splice(0, excess);
     }
   }
 
   function dropExpiredPendingMessages(now: number) {
+    const before = pendingMessagesRef.current.length;
     pendingMessagesRef.current = pendingMessagesRef.current.filter(
       (message) => now - message.queuedAt < MAX_REQUEUE_LATENCY_MS,
     );
+    metrics?.drop(before - pendingMessagesRef.current.length);
   }
 
   function acceptLiveBatch(batch: DanmakuRoomBatch, mayDisplay = true) {
@@ -525,7 +513,7 @@ export function useDanmakuRuntime({
     acceptLiveBatch(batch);
   }
 
-  function routeToDisplayScheduler(messages: QueuedLiveMessage[]) {
+  function routeToDisplayScheduler(messages: QueuedLiveMessage[], manual: boolean) {
     const remaining: QueuedLiveMessage[] = [];
     for (const message of messages) {
       const { kind, guardLevel } = message;
@@ -539,12 +527,13 @@ export function useDanmakuRuntime({
         continue;
       }
       const isMock = !message.sourceSessionId;
-      if (isMock && guardQueueRef.current.length) continue;
+      if (isMock && !manual && guardQueueRef.current.length) continue;
       const announcement: GuardAnnouncement = { ...message, kind, guardLevel };
       guardQueueRef.current.push(announcement);
       if (guardQueueRef.current.length === 1) setGuardAnnouncement(announcement);
     }
     if (!remaining.length) return;
+    metrics?.receive(remaining.length);
     if (configRef.current.appearance.messageFlow === "vertical") {
       verticalRuntime.enqueue(remaining);
       return;
@@ -552,17 +541,17 @@ export function useDanmakuRuntime({
     enqueueMessages(remaining);
   }
 
-  function acceptMessages(messages: SourcedLiveMessage[], mayDisplay = true) {
-    const displayMessages = filterMessages(messages);
-    if (displayMessages.length === 0) {
-      return;
-    }
-
-    registerRoomSources(displayMessages);
-    pushToHistory(displayMessages);
-    pushToStats(displayMessages);
+  function acceptMessages(messages: SourcedLiveMessage[], mayDisplay = true, manual = false) {
+    const accepted = filterMessages(messages);
+    if (!accepted.length) return;
+    registerRoomSources(accepted);
+    const now = Date.now();
+    appendScopedStats(scopedStatsStateRef.current, accepted, now);
+    const displayMessages = accepted.filter(message => isMessageTypeVisible(message, configRef.current));
+    if (!displayMessages.length) return;
+    pushToHistory(displayMessages, now);
     if (mayDisplay && !videoFollowingRef.current) {
-      routeToDisplayScheduler(displayMessages);
+      routeToDisplayScheduler(displayMessages, manual);
     }
   }
 
@@ -570,10 +559,11 @@ export function useDanmakuRuntime({
     const flight = flightsRef.current.get(itemId);
     if (!flight || flight.startedAt !== Infinity) return;
     flight.startedAt = performance.now();
+    if (flight.queuedAt !== undefined) metrics?.start(Date.now() - flight.queuedAt);
     lastStartRef.current = flight.startedAt;
     flight.right = Math.max(flight.right, right);
     schedulerRef.current?.wake();
-  }, []);
+  }, [metrics]);
 
   const removeDanmakuItem = useCallback((itemId: string) => {
     const flight = flightsRef.current.get(itemId);
@@ -586,21 +576,27 @@ export function useDanmakuRuntime({
     schedulerRef.current?.wake();
   }, []);
 
-  function startMockDanmaku() {
-    setMock((prev) => ({ ...prev, active: true }));
-  }
-
-  function stopMockDanmaku() {
-    setMock((prev) => ({ ...prev, active: false }));
-    clearLiveMessageState();
-  }
-
-  function handleMockRateChange(rate: number) {
-    setMock((prev) => ({ ...prev, rate }));
-  }
-
-  function handleMockKindsChange(kinds: readonly LiveMessageKind[]) {
-    if (kinds.length) setMock((prev) => ({ ...prev, kinds }));
+  function handleMockAction(action: MockAction) {
+    if (!mockEnabled || videoFollowingRef.current) return;
+    if (action === "clear") {
+      clearHorizontalDisplayState();
+      clearVerticalDisplayState();
+    } else if (action === "start") {
+      if (mock.active) return;
+      mockStartedAt.current = performance.now();
+      setMock(prev => weightSum(prev.settings.weights) > 0 ? { ...prev, active: true, elapsed: 0 } : prev);
+    } else if (action === "stop") {
+      setMock(prev => ({ ...prev, active: false }));
+    } else if ("settings" in action) {
+      const { settings } = action;
+      if (!validMockSettings(settings)) return;
+      setMock(prev => ({ ...prev, settings, active: prev.active && weightSum(settings.weights) > 0 }));
+    } else {
+      const message = manualMockMessage(action.manual);
+      if (!message) return;
+      acceptMessages([message], true, true);
+      setMock(prev => ({ ...prev, totalGenerated: prev.totalGenerated + 1 }));
+    }
   }
 
   useLayoutEffect(() => {
@@ -653,6 +649,10 @@ export function useDanmakuRuntime({
     }
   }, [roomSessions, roomSessionsReady]);
 
+  useLayoutEffect(() => {
+    if (windowLabel === "main" && onlineCounts) updateScopedOnline(scopedStatsStateRef.current, onlineCounts);
+  }, [windowLabel, onlineCounts, roomSessions]);
+
   const previousMessageFlowRef = useRef(messageFlow);
   useLayoutEffect(() => {
     if (previousMessageFlowRef.current === messageFlow) {
@@ -703,7 +703,7 @@ export function useDanmakuRuntime({
 
   useLayoutEffect(() => {
     if (windowLabel !== "main" || messageFlow !== "horizontal" || videoFollowing ||
-      (!hasLiveSource && !mock.active)) return;
+      (!hasLiveSource && !mockEnabled)) return;
 
     let timer: number | undefined;
     const interval = DANMAKU_FLUSH_INTERVAL_MS / densityLimits.perFlush;
@@ -750,6 +750,7 @@ export function useDanmakuRuntime({
         const normal = queue[0];
         if (!resume && queue === pendingMessagesRef.current && wallNow - normal.queuedAt >= normal.attempts * DANMAKU_FLUSH_INTERVAL_MS) {
           if (normal.attempts >= MAX_REQUEUE_ROUNDS) {
+            metrics?.drop(1);
             queue.shift();
             return schedule(now);
           }
@@ -758,6 +759,7 @@ export function useDanmakuRuntime({
         return schedule(at);
       }
 
+      const queueMessageTime = queue[0]?.queuedAt;
       if (resume) pausedItemsRef.current.shift();
       else queue.shift();
       const item: DanmakuItem = {
@@ -768,6 +770,7 @@ export function useDanmakuRuntime({
         sourceColorIndex: message.sourceColorIndex,
         user: message.user,
         text: message.text,
+        textColor: message.textColor,
         segments: message.segments,
         giftId: message.giftId,
         giftIconUrl: message.giftIconUrl,
@@ -787,7 +790,8 @@ export function useDanmakuRuntime({
         superChatDuration: message.superChatDuration,
         superChatColor: message.superChatColor,
       };
-      flightsRef.current.set(item.id, { track, span, height, right: motion.startX + width, speed: motion.speed, startedAt: Infinity });
+      flightsRef.current.set(item.id, { track, span, height, right: motion.startX + width, speed: motion.speed,
+        startedAt: Infinity, queuedAt: resume ? undefined : queueMessageTime });
       trackCursorRef.current = track + 1;
       lastStartRef.current = Infinity;
       liveItemsRef.current = [...liveItemsRef.current, item];
@@ -815,70 +819,73 @@ export function useDanmakuRuntime({
     messageFlow,
     videoFollowing,
     hasLiveSource,
-    mock.active,
+    mockEnabled,
   ]);
 
-  useEffect(() => {
-    if (hasLiveSource && mock.active) {
-      setMock((prev) => ({ ...prev, active: false }));
-      clearLiveMessageState();
+  const wasMockEnabled = useRef(mockEnabled);
+  useLayoutEffect(() => {
+    if (wasMockEnabled.current && !mockEnabled) {
+      setMock(prev => prev.active ? { ...prev, active: false } : prev);
+      if (!blocked) {
+        clearHorizontalDisplayState();
+        clearVerticalDisplayState();
+      }
     }
-  }, [hasLiveSource, mock.active]);
-
-  useEffect(() => {
-    if (showHistory) {
-      setHistorySnapshot([...historyRef.current]);
-    }
-  }, [showHistory]);
-
-  useEffect(() => {
-    if (showStats) {
-      refreshStatsSnapshot(true);
-    }
-  }, [showStats]);
+    wasMockEnabled.current = mockEnabled;
+  }, [mockEnabled, blocked, clearHorizontalDisplayState, clearVerticalDisplayState]);
 
   useEffect(() => {
     if (windowLabel !== "main" || !showStats) {
       return;
     }
 
-    const timer = window.setInterval(() => {
-      refreshStatsSnapshot(true);
-    }, STATS_REFRESH_INTERVAL_MS);
+    const refresh = () => setStatsSnapshots(buildScopedStatsSnapshots(scopedStatsStateRef.current));
+    refresh();
+    const timer = window.setInterval(refresh, STATS_REFRESH_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
   }, [showStats, windowLabel]);
 
+  const settingsRef = useRef(mock.settings);
+  useLayoutEffect(() => { settingsRef.current = mock.settings; }, [mock.settings]);
   useEffect(() => {
-    if (windowLabel !== "main" || !mock.active) {
-      return;
-    }
-
-    const intervalMs = Math.max(5, Math.floor(1000 / mock.rate));
-    let nextKind = 0;
+    if (!mockEnabled || !mock.active) return;
+    let last = 0;
+    let credit = 0;
     const timer = window.setInterval(() => {
-      const message = generateMockMessage(mock.kinds[nextKind]);
-      nextKind = (nextKind + 1) % mock.kinds.length;
-      acceptMessages([message]);
-      setMock((prev) => ({
-        ...prev,
-        totalGenerated: prev.totalGenerated + 1,
-      }));
-    }, intervalMs);
+      const { duration, rate, weights, scene } = settingsRef.current;
+      const limit = duration ? duration * 1000 : Infinity;
+      const elapsed = Math.min(limit, performance.now() - mockStartedAt.current);
+      credit += Math.max(0, Math.min(250, elapsed - last)) * rate;
+      last = elapsed;
+      const messages: LiveMessage[] = [];
+      while (credit >= 1000) {
+        credit -= 1000;
+        const kind = randomKind(weights);
+        if (kind) messages.push(generateMockMessage(kind, scene === "纯文字" || scene === "压力测试"));
+      }
+      if (messages.length) acceptMessages(messages);
+      const seconds = Math.floor(elapsed / 1000);
+      setMock(prev => !messages.length && prev.elapsed === seconds && elapsed < limit ? prev : {
+        ...prev, active: prev.active && elapsed < limit, elapsed: seconds,
+        totalGenerated: prev.totalGenerated + messages.length,
+      });
+    }, 50);
 
     return () => window.clearInterval(timer);
-  }, [mock.active, mock.kinds, mock.rate, windowLabel]);
+  }, [mock.active, mockEnabled]);
 
   return {
     clearLiveMessageState,
     guardAnnouncement,
     enqueueLiveBatch,
-    handleMockRateChange,
-    historySnapshot,
+    handleMockAction,
+    history,
     items,
     messageFlow,
-    mock,
+    mock: { ...mock, blocked, queuedGuards: Math.max(0, guardQueueRef.current.length - 1) },
     pruneVerticalItems: verticalRuntime.prune,
+    readLoad,
     removeDanmakuItem,
     startDanmakuItem,
     roomSources,
@@ -886,11 +893,8 @@ export function useDanmakuRuntime({
     setShowHistory,
     showHistory,
     showStats,
-    startMockDanmaku,
     statsSnapshot: statsSnapshots.all,
     statsSnapshots,
-    stopMockDanmaku,
-    handleMockKindsChange,
     verticalFlowStatus: verticalRuntime.status,
     verticalItems,
     setVideoFollowing,

@@ -24,6 +24,7 @@ type GiftFields = {
 };
 
 export type DisplayMessageItem = GiftFields & {
+  textColor?: string;
   id: string;
   kind: LiveMessageKind;
   sourceLabel?: string;
@@ -61,9 +62,11 @@ export type DanmakuItem = DisplayMessageItem & {
 
 export type VerticalChatItem = DisplayMessageItem & {
   createdAt: number;
+  entrance?: "full" | "subtle" | "none";
 };
 
 export type LiveMessage = GiftFields & {
+  textColor?: string;
   id: string;
   roomId?: number;
   senderUid?: number;

@@ -101,7 +101,9 @@ function deferred<T>() {
 }
 
 function installIPC(snapshot: Promise<unknown>, config: AppConfig = DEFAULT_APP_CONFIG) {
-  mockIPC((command) => {
+  const layouts: unknown[] = [];
+  mockIPC((command, payload) => {
+    if (command === "set_overlay_layout") layouts.push(payload);
     if (command === "load_app_config") {
       return config;
     }
@@ -117,6 +119,7 @@ function installIPC(snapshot: Promise<unknown>, config: AppConfig = DEFAULT_APP_
     }
     return null;
   });
+  return layouts;
 }
 
 async function waitForMainListeners() {
@@ -248,12 +251,37 @@ test("invalid initial snapshot ends readiness and drains buffered batches safely
   expect(screen.getByText("fresh-after-invalid")).toBeInTheDocument();
 });
 
+test("switches layouts only after config arrives and uses the latest live choice after video", async () => {
+  const config = deferred<AppConfig>();
+  const layouts: unknown[] = [];
+  mockIPC((command, payload) => {
+    if (command === "load_app_config") return config.promise;
+    if (command === "get_bilibili_room_sessions") return [];
+    if (command === "set_overlay_layout") layouts.push(payload);
+    if (command === "set_edit_mode") return { is_edit_mode: true, is_click_through: false, shortcut: "K" };
+    return null;
+  });
+  render(<App />);
+  await waitForMainListeners();
+  expect(layouts).toEqual([]);
+  const vertical: AppConfig = {
+    ...DEFAULT_APP_CONFIG, appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow: "vertical" },
+  };
+  await act(async () => config.resolve(vertical));
+  await emitEvent("app-config-changed", DEFAULT_APP_CONFIG);
+  await emitEvent("video-danmaku-frame", { sequence: 1, revision: 1, positionMs: 0, rate: 1, status: "waiting", due: [] });
+  await emitEvent("app-config-changed", vertical);
+  expect(layouts).toEqual([{ flow: "vertical" }, { flow: "horizontal" }]);
+  await emitEvent("video-danmaku-frame", { sequence: 2, revision: 2, positionMs: 0, rate: 1, status: "disconnected", due: [] });
+  expect(layouts).toEqual([{ flow: "vertical" }, { flow: "horizontal" }, { flow: "vertical" }]);
+});
+
 test.each([
   ["horizontal", "disconnected"],
   ["vertical", "unavailable"],
 ] as const)("restores %s live display after video %s without replay", async (messageFlow, endStatus) => {
   const snapshot = deferred<unknown>();
-  installIPC(snapshot.promise, {
+  const layouts = installIPC(snapshot.promise, {
     ...DEFAULT_APP_CONFIG,
     appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow, scrollDuration: 12 },
   });
@@ -273,7 +301,9 @@ test.each([
     ...videoFrame,
     due: [{ positionMs: 1000, text: "video-text" }],
   });
-  expect(screen.getByText("video-text").closest<HTMLElement>(".danmaku")?.style.animationDuration).toBe("12s");
+  const style = screen.getByText("video-text").closest<HTMLElement>(".danmaku")!.style;
+  const distance = -parseFloat(style.getPropertyValue("--drift-shift"));
+  expect(distance / parseFloat(style.animationDuration)).toBeCloseTo((window.innerWidth + 12 * 20 + 64) / 12);
   expect(screen.queryByText("before-video")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("直播间同接数")).not.toBeInTheDocument();
   await emitEvent("bilibili-online-rank-count", { sessionId: "s1", roomId: 6, count: 11 });
@@ -283,8 +313,12 @@ test.each([
   await emitEvent("danmaku-messages", batch("s1", 6, "during-video"));
   await flushHorizontalScheduler();
   expect(screen.queryByText("during-video")).not.toBeInTheDocument();
+  expect(layouts).toEqual(messageFlow === "vertical"
+    ? [{ flow: "vertical" }, { flow: "horizontal" }]
+    : [{ flow: "horizontal" }]);
 
   await emitEvent("video-danmaku-frame", { ...videoFrame, sequence: 3, revision: 2, status: endStatus });
+  expect(layouts[layouts.length - 1]).toEqual({ flow: messageFlow });
   expect(screen.queryByText("video-text")).not.toBeInTheDocument();
   expect(screen.getByLabelText("直播间同接数")).toHaveTextContent("11");
   await emitEvent("danmaku-messages", batch("s1", 6, "new-live"));

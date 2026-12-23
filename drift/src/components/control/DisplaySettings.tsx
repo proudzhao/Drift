@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_VERTICAL_PANEL } from "../../types/config";
 import type { AppearanceConfig, MessageDisplayConfig } from "../../types/config";
 import type { VerticalFlowStatus } from "../../types/verticalFlow";
 import { Button, SegmentedControl, Toggle } from "../ui";
@@ -64,12 +65,10 @@ export function DisplaySettings({
 }: DisplaySettingsProps) {
   const isVerticalFlow = appearance.messageFlow === "vertical";
   const isVerticalQueueNormal =
-    !verticalFlowStatus.active ||
-    (verticalFlowStatus.backlog === 0 &&
-      verticalFlowStatus.droppedTotal === 0);
+    !verticalFlowStatus.active || verticalFlowStatus.backlog === 0;
   const verticalQueueLabel = isVerticalQueueNormal
     ? "纵向队列正常"
-    : `积压 ${verticalFlowStatus.backlog} 条 · ${verticalFlowStatus.speedMultiplier}× 加速`;
+    : `积压 ${verticalFlowStatus.backlog} 条 · ${verticalFlowStatus.speedMultiplier}× ${verticalFlowStatus.speedMultiplier > 1 ? "加速" : "常速"}`;
   const messageTypeOptions: Array<{
     checked: boolean;
     label: string;
@@ -116,6 +115,7 @@ export function DisplaySettings({
             />
           }
           label="消息流模式"
+          description="横向和纵向分别记住窗口位置与大小"
         />
         <ControlSlider
           label="字号"
@@ -126,7 +126,7 @@ export function DisplaySettings({
           value={appearance.fontSize}
         />
         <ControlSlider
-          label="透明度"
+          label={isVerticalFlow ? "弹幕不透明度" : "透明度"}
           max={100}
           min={30}
           onChange={(value) => onUpdateAppearance({ opacity: value / 100 })}
@@ -186,6 +186,9 @@ export function DisplaySettings({
                 />
               }
               label="过载策略"
+              description={appearance.verticalOverflowPolicy === "realtime"
+                ? "自动加速，跳过等待满 3 秒的普通弹幕"
+                : "根据积压平滑加速，不因超时跳过弹幕"}
             />
             <SettingsRow
               control={
@@ -211,6 +214,69 @@ export function DisplaySettings({
           label="弹幕颜色"
         />
       </SettingsSection>
+
+      {isVerticalFlow && (
+        <SettingsSection title="纵向面板">
+          <SettingsRow
+            label="背景颜色"
+            htmlFor="vertical-background-color"
+            control={
+              <label className="flex cursor-pointer items-center justify-end gap-2">
+                <DataValue>{appearance.verticalBackgroundColor.toUpperCase()}</DataValue>
+                <input
+                  id="vertical-background-color"
+                  aria-label="背景颜色"
+                  className="h-7 w-10 cursor-pointer rounded-md bg-transparent"
+                  type="color"
+                  value={appearance.verticalBackgroundColor}
+                  onChange={(event) => onUpdateAppearance({ verticalBackgroundColor: event.currentTarget.value })}
+                />
+              </label>
+            }
+          />
+          <ControlSlider
+            label="背景不透明度"
+            min={0}
+            max={100}
+            suffix="%"
+            value={Math.round(appearance.verticalBackgroundOpacity * 100)}
+            onChange={(value) => onUpdateAppearance({ verticalBackgroundOpacity: value / 100 })}
+          />
+          <ControlSlider
+            label="面板圆角"
+            min={0}
+            max={24}
+            suffix="px"
+            value={appearance.verticalRadius}
+            onChange={(verticalRadius) => onUpdateAppearance({ verticalRadius })}
+          />
+          <SettingsRow
+            label="面板边框"
+            description={appearance.verticalBackgroundOpacity === 0 ? "背景全透明时自动隐藏" : undefined}
+            control={
+              <Toggle
+                aria-label="面板边框"
+                checked={appearance.verticalBorder}
+                disabled={appearance.verticalBackgroundOpacity === 0}
+                onCheckedChange={(verticalBorder) => onUpdateAppearance({ verticalBorder })}
+              />
+            }
+          />
+          <SettingsRow
+            label="顶部渐隐"
+            control={
+              <Toggle
+                aria-label="顶部渐隐"
+                checked={appearance.verticalTopFade}
+                onCheckedChange={(verticalTopFade) => onUpdateAppearance({ verticalTopFade })}
+              />
+            }
+          />
+          <div className="p-3">
+            <Button onClick={() => onUpdateAppearance(DEFAULT_VERTICAL_PANEL)}>恢复默认面板外观</Button>
+          </div>
+        </SettingsSection>
+      )}
 
       <SettingsSection title="内容">
         {messageTypeOptions.map((option) => (

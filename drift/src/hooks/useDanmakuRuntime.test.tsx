@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { act, renderHook } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { HISTORY_CAPACITY } from "../utils/danmakuHistory";
 import { DEFAULT_APP_CONFIG, type AppConfig } from "../types/config";
 import type { LiveMessage } from "../types/danmaku";
 import type { DanmakuRoomBatch, RoomSessionSnapshot } from "../types/roomSession";
@@ -9,6 +10,10 @@ import {
   useDanmakuRuntime,
   type UseDanmakuRuntimeResult,
 } from "./useDanmakuRuntime";
+
+function historySnapshot(runtime: UseDanmakuRuntimeResult) {
+  return runtime.history.read({ query: "", roomId: "all", anchor: null }, HISTORY_CAPACITY).messages;
+}
 
 function stageRows(count: number) {
   return { width: 1024, height: 16 + count * 38, topOffset: 16 };
@@ -126,6 +131,21 @@ afterEach(() => {
 });
 
 describe("useDanmakuRuntime room batches", () => {
+  test("counts hidden message types but excludes blocked senders from stats", () => {
+    const config = configWithRules([uidRule("hide")]);
+    config.messageDisplay = { ...config.messageDisplay, showGift: false };
+    const { result } = renderHook(() => useDanmakuRuntime({
+      config, roomSessions: CONNECTED_SESSIONS, stage: stageRows(3), windowLabel: "main",
+    }));
+    const gift = { ...unknownDanmaku("gift"), kind: "gift" as const, giftCount: 4 };
+    act(() => enqueueBatch(result.current, [gift, { ...gift, id: "blocked", senderUid: 42 }]));
+    act(() => result.current.setShowStats(true));
+    expect(result.current.statsSnapshots.byRoom[6].gifts.count).toBe(4);
+    expect(result.current.statsSnapshot.totalMessages).toBe(1);
+    expect(historySnapshot(result.current)).toEqual([]);
+    expect(result.current.items).toEqual([]);
+  });
+
   test("keeps room sources and scoped stats until the next connection cycle", () => {
     vi.useFakeTimers();
     let roomSessions: RoomSessionSnapshot[] = [
@@ -164,7 +184,7 @@ describe("useDanmakuRuntime room batches", () => {
       { roomId: 6, label: "主播甲 · 6" },
       { roomId: 7, label: "7" },
     ]);
-    expect(result.current.historySnapshot.map((item) => item.sourceRoomId)).toEqual([
+    expect(historySnapshot(result.current).map((item) => item.sourceRoomId)).toEqual([
       6,
       7,
     ]);
@@ -185,8 +205,30 @@ describe("useDanmakuRuntime room batches", () => {
     rerender();
 
     expect(result.current.roomSources).toEqual([]);
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
     expect(result.current.statsSnapshots.all.totalMessages).toBe(0);
+  });
+
+  test("keeps audience samples while stats are closed and discards them on a new cycle", () => {
+    vi.useFakeTimers();
+    let roomSessions = CONNECTED_SESSIONS;
+    let onlineCounts = [{ roomId: 6, count: 45 }];
+    const { result, rerender } = renderHook(() => useDanmakuRuntime({
+      config: DEFAULT_APP_CONFIG, roomSessions, onlineCounts, stage: stageRows(3), windowLabel: "main",
+    }));
+    vi.setSystemTime(Date.now() + 60_000);
+    onlineCounts = [{ roomId: 6, count: 52 }];
+    rerender();
+    act(() => result.current.setShowStats(true));
+    expect(result.current.statsSnapshots.byRoom[6].trend.recent).toEqual([[0, 45], [0, 52]]);
+    roomSessions = [];
+    onlineCounts = [];
+    rerender();
+    roomSessions = [connected("new", 7)];
+    rerender();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(result.current.statsSnapshots.byRoom[6]).toBeUndefined();
+    expect(result.current.statsSnapshot.trend.recent).toEqual([[0, null]]);
   });
 
   test("replays a valid batch that arrived before initial sessions are ready", () => {
@@ -206,17 +248,17 @@ describe("useDanmakuRuntime room batches", () => {
       result.current.setShowHistory(true);
       result.current.enqueueLiveBatch(batch("s1", 6, "牌甲", "early"));
     });
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
 
     roomSessions = [connected("s1", 6)];
     roomSessionsReady = true;
     rerender();
 
-    expect(result.current.historySnapshot.map((item) => item.text)).toEqual([
+    expect(historySnapshot(result.current).map((item) => item.text)).toEqual([
       "early",
     ]);
     rerender();
-    expect(result.current.historySnapshot.map((item) => item.text)).toEqual([
+    expect(historySnapshot(result.current).map((item) => item.text)).toEqual([
       "early",
     ]);
   });
@@ -241,7 +283,7 @@ describe("useDanmakuRuntime room batches", () => {
     rerender();
     act(() => appListenerEnqueue(batch("s1", 6, "牌甲", "after-ready")));
 
-    expect(result.current.historySnapshot.map((item) => item.text)).toEqual([
+    expect(historySnapshot(result.current).map((item) => item.text)).toEqual([
       "after-ready",
     ]);
   });
@@ -264,7 +306,7 @@ describe("useDanmakuRuntime room batches", () => {
     roomSessionsReady = true;
     rerender();
 
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
   });
 
   test("keeps only the newest 64 batches before initial readiness", () => {
@@ -290,11 +332,11 @@ describe("useDanmakuRuntime room batches", () => {
     roomSessionsReady = true;
     rerender();
 
-    expect(result.current.historySnapshot).toHaveLength(64);
-    expect(result.current.historySnapshot[0]?.text).toBe("message-1");
+    expect(historySnapshot(result.current)).toHaveLength(64);
+    expect(historySnapshot(result.current)[0]?.text).toBe("message-1");
     expect(
-      result.current.historySnapshot[
-        result.current.historySnapshot.length - 1
+      historySnapshot(result.current)[
+        historySnapshot(result.current).length - 1
       ]?.text,
     ).toBe("message-64");
   });
@@ -316,7 +358,7 @@ describe("useDanmakuRuntime room batches", () => {
       result.current.enqueueLiveBatch(batch("s2", 7, "牌乙", "right"));
     });
 
-    expect(result.current.historySnapshot.map((item) => item.text)).toEqual([
+    expect(historySnapshot(result.current).map((item) => item.text)).toEqual([
       "left",
       "right",
     ]);
@@ -345,7 +387,7 @@ describe("useDanmakuRuntime room batches", () => {
       ),
     );
 
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
     expect(invokeCalls).not.toContain("pause_fan_medal_rules_for_session");
   });
 
@@ -365,7 +407,7 @@ describe("useDanmakuRuntime room batches", () => {
       ),
     );
 
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
   });
 
   test("same upstream id from two rooms receives unique display ids", () => {
@@ -592,7 +634,7 @@ describe("useDanmakuRuntime room batches", () => {
     rerender();
 
     expect(result.current.items).toHaveLength(1);
-    expect(result.current.historySnapshot).toHaveLength(1);
+    expect(historySnapshot(result.current)).toHaveLength(1);
     expect(result.current.statsSnapshot.totalMessages).toBe(1);
   });
 
@@ -648,7 +690,7 @@ describe("useDanmakuRuntime room batches", () => {
     rerender();
 
     expect(result.current.items).toEqual([]);
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
     expect(result.current.statsSnapshot.totalMessages).toBe(0);
   });
 });
@@ -689,9 +731,9 @@ describe("useDanmakuRuntime flow routing", () => {
     expect(result.current.verticalItems).toEqual([
       expect.objectContaining({ text: "正文" }),
     ]);
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(result.current.showHistory).toBe(false);
     act(() => result.current.setShowHistory(true));
-    expect(result.current.historySnapshot).toEqual([
+    expect(historySnapshot(result.current)).toEqual([
       expect.objectContaining({ id: "current:same-render:0" }),
     ]);
   });
@@ -722,7 +764,30 @@ describe("useDanmakuRuntime flow routing", () => {
 
     expect(result.current.items).toEqual([]);
     expect(result.current.verticalItems).toHaveLength(1);
-    expect(result.current.historySnapshot).toHaveLength(1);
+    expect(historySnapshot(result.current)).toHaveLength(1);
+  });
+
+  test("realtime expiry affects display only, not history or stats", () => {
+    vi.useFakeTimers();
+    const config: AppConfig = {
+      ...DEFAULT_APP_CONFIG,
+      appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow: "vertical", density: "low" },
+    };
+    const { result } = renderHook(() => useDanmakuRuntime({
+      config, roomSessions: CONNECTED_SESSIONS, stage: stageRows(3), windowLabel: "main",
+    }));
+    act(() => {
+      result.current.setShowStats(true);
+      enqueueBatch(result.current, Array.from({ length: 30 }, (_, index) => unknownDanmaku(`row-${index}`)));
+      vi.advanceTimersByTime(2000);
+    });
+    expect(result.current.readLoad()).toMatchObject({ waitingMs: 2000, available: null });
+    expect(result.current.readLoad().multiplier).toBeGreaterThan(1);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(result.current.readLoad()).toMatchObject({ waitingMs: 0, multiplier: 1, pending: 0 });
+    expect(result.current.verticalFlowStatus.droppedTotal).toBeGreaterThan(0);
+    expect(historySnapshot(result.current)).toHaveLength(30);
+    expect(result.current.statsSnapshots.all.totalMessages).toBe(30);
   });
 
   test("mode change clears displays but preserves history and stats", () => {
@@ -755,14 +820,34 @@ describe("useDanmakuRuntime flow routing", () => {
 
     expect(result.current.items).toEqual([]);
     expect(result.current.verticalItems).toEqual([]);
-    expect(result.current.historySnapshot).toHaveLength(1);
+    expect(historySnapshot(result.current)).toHaveLength(1);
     expect(result.current.statsSnapshot.totalMessages).toBe(1);
   });
 
-  test("cycles selected mock kinds at a shared rate and switches while running", () => {
+  test.each(["horizontal", "vertical"] as const)("sends a single %s message and keeps history and stats after clearing", messageFlow => {
+    vi.useFakeTimers();
+    const config = { ...DEFAULT_APP_CONFIG, mockPanelEnabled: true,
+      appearance: { ...DEFAULT_APP_CONFIG.appearance, messageFlow } };
+    const { result } = renderHook(() => useDanmakuRuntime({ config, roomSessions: [], stage: stageRows(3), windowLabel: "main" }));
+    act(() => {
+      result.current.setShowHistory(true);
+      result.current.setShowStats(true);
+      result.current.handleMockAction({ manual: { kind: "danmaku", user: "小明", text: "单发", color: "#00ff00" } });
+    });
+    act(() => vi.advanceTimersByTime(1000));
+    expect([...result.current.items, ...result.current.verticalItems]).toMatchObject([{ text: "单发", textColor: "#00ff00" }]);
+    act(() => result.current.handleMockAction("clear"));
+    expect([...result.current.items, ...result.current.verticalItems]).toEqual([]);
+    expect(historySnapshot(result.current)).toHaveLength(1);
+    expect(result.current.statsSnapshot.totalMessages).toBe(1);
+    expect(result.current.mock).toMatchObject({ active: false, totalGenerated: 1 });
+  });
+
+  test("switches weights while running and stops at the configured duration", () => {
     vi.useFakeTimers();
     const config: AppConfig = {
       ...DEFAULT_APP_CONFIG,
+      mockPanelEnabled: true,
       appearance: {
         ...DEFAULT_APP_CONFIG.appearance,
         messageFlow: "vertical",
@@ -779,23 +864,23 @@ describe("useDanmakuRuntime flow routing", () => {
 
     act(() => {
       result.current.setShowHistory(true);
-      result.current.startMockDanmaku();
+      result.current.handleMockAction({ settings: { scene: "自定义", duration: 30, rate: 5,
+        weights: { danmaku: 1, guard: 0, gift: 0, super_chat: 0 } } });
+      result.current.handleMockAction("start");
     });
-    act(() => vi.advanceTimersByTime(80));
-    expect(result.current.historySnapshot.map((item) => item.kind)).toEqual([
-      "danmaku", "gift", "super_chat", "guard",
-    ]);
-    act(() => result.current.handleMockKindsChange(["gift"]));
-    act(() => vi.advanceTimersByTime(420));
+    act(() => vi.advanceTimersByTime(800));
+    expect(historySnapshot(result.current).map(item => item.kind)).toEqual(Array(4).fill("danmaku"));
+    act(() => result.current.handleMockAction({ settings: { ...result.current.mock.settings,
+      weights: { danmaku: 0, guard: 0, gift: 0.5, super_chat: 0 } } }));
+    act(() => vi.advanceTimersByTime(4200));
 
     expect(result.current.items).toEqual([]);
     expect(result.current.verticalItems.length).toBeGreaterThan(0);
     expect(result.current.mock.totalGenerated).toBe(25);
-    expect(result.current.historySnapshot).toHaveLength(25);
-    expect(result.current.historySnapshot.slice(4).every((item) => item.kind === "gift")).toBe(true);
-    act(() => result.current.stopMockDanmaku());
-    act(() => vi.advanceTimersByTime(200));
-    expect(result.current.mock.totalGenerated).toBe(25);
+    expect(historySnapshot(result.current)).toHaveLength(25);
+    expect(historySnapshot(result.current).slice(4).every((item) => item.kind === "gift")).toBe(true);
+    act(() => vi.advanceTimersByTime(26000));
+    expect(result.current.mock).toMatchObject({ active: false, totalGenerated: 150, elapsed: 30 });
   });
 });
 
@@ -1000,7 +1085,7 @@ describe("horizontal reflow", () => {
     const restored = result.current.items.find((item) => item.id === sc.id)!;
     expect(restored.motion?.startX).toBeCloseTo(sc.motion!.startX - 0.4 * sc.motion!.speed);
     expect(restored.duration).toBeCloseTo(sc.duration - 0.4);
-    expect(result.current.historySnapshot).toHaveLength(2);
+    expect(historySnapshot(result.current)).toHaveLength(2);
     expect(result.current.statsSnapshot.kindCounts.super_chat).toBe(1);
   });
 
@@ -1079,7 +1164,7 @@ describe("guard voyages", () => {
     expect(result.current.guardAnnouncement?.user).toBe("丙");
     act(() => vi.advanceTimersByTime(6000));
     expect(result.current.guardAnnouncement).toBeUndefined();
-    expect(result.current.historySnapshot).toHaveLength(4);
+    expect(historySnapshot(result.current)).toHaveLength(4);
     expect(result.current.statsSnapshot.kindCounts.guard).toBe(4);
   });
 
@@ -1139,17 +1224,58 @@ describe("guard voyages", () => {
     }
   });
 
-  test("previews high-rate mock guards without a backlog of text", () => {
-    const { result } = setup([]);
+  test("cancels mock guards on disable and rejects simulation during video or live playback", () => {
+    const config = { ...DEFAULT_APP_CONFIG, mockPanelEnabled: true };
+    const { result, rerender } = setup([], config);
+    const send = () => result.current.handleMockAction({ manual: { kind: "guard", user: "模拟", level: 2 } });
+    act(() => { send(); send(); result.current.handleMockAction("start"); });
+    rerender({ config: DEFAULT_APP_CONFIG, roomSessions: [] });
+    rerender({ config, roomSessions: [] });
+    expect(result.current.mock).toMatchObject({ active: false, queuedGuards: 0 });
+    expect(result.current.guardAnnouncement).toBeUndefined();
+    act(() => result.current.setVideoFollowing(true));
+    act(() => { send(); result.current.handleMockAction("start"); });
+    act(() => result.current.setVideoFollowing(false));
+    rerender({ config, roomSessions: CONNECTED_SESSIONS });
     act(() => {
-      result.current.handleMockKindsChange(["guard"]);
-      result.current.startMockDanmaku();
+      enqueueBatch(result.current, [guard("真实")]);
+      send();
+      result.current.handleMockAction("clear");
+      result.current.handleMockAction("start");
+    });
+    expect(result.current.mock).toMatchObject({ active: false, queuedGuards: 0, totalGenerated: 2 });
+    expect(result.current.guardAnnouncement?.user).toBe("真实");
+  });
+
+  test("previews high-rate mock guards without a backlog of text", () => {
+    const { result } = setup([], { ...DEFAULT_APP_CONFIG, mockPanelEnabled: true });
+    act(() => {
+      result.current.handleMockAction({ settings: { scene: "自定义", duration: 0, rate: 50,
+        weights: { danmaku: 0, guard: 1, gift: 0, super_chat: 0 } } });
+      result.current.handleMockAction("start");
     });
     act(() => vi.advanceTimersByTime(1000));
     expect(result.current.guardAnnouncement?.kind).toBe("guard");
     expect(result.current.mock.totalGenerated).toBe(50);
     expect(result.current.items).toEqual([]);
-    act(() => result.current.stopMockDanmaku());
+    expect(result.current.mock.queuedGuards).toBe(0);
+    act(() => result.current.handleMockAction("stop"));
+    act(() => result.current.handleMockAction("clear"));
+    expect(result.current.guardAnnouncement).toBeUndefined();
+  });
+
+  test("queues manual guards in order without an automatic run", () => {
+    const { result } = setup([], { ...DEFAULT_APP_CONFIG, mockPanelEnabled: true });
+    act(() => {
+      for (const level of [3, 2, 1, 3] as const) {
+        result.current.handleMockAction({ manual: { kind: "guard", user: "测试", level } });
+      }
+    });
+    expect(result.current.mock).toMatchObject({ active: false, queuedGuards: 3, totalGenerated: 4 });
+    for (const guardLevel of [3, 2, 1, 3]) {
+      expect(result.current.guardAnnouncement?.guardLevel).toBe(guardLevel);
+      act(() => vi.advanceTimersByTime(6000));
+    }
     expect(result.current.guardAnnouncement).toBeUndefined();
   });
 });
@@ -1224,7 +1350,7 @@ describe("useDanmakuRuntime followed users", () => {
     });
 
     expect(result.current.items).toEqual([]);
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
   });
 });
 
@@ -1258,7 +1384,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
     });
 
     expect(calls).toEqual([]);
-    expect(result.current.historySnapshot).toEqual([]);
+    expect(historySnapshot(result.current)).toEqual([]);
     expect(result.current.statsSnapshot.totalMessages).toBe(0);
     expect(result.current.items).toEqual([]);
 
@@ -1273,7 +1399,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
         payload: { sessionId: "current", roomId: 6, ruleIds: ["fan-only"] },
       },
     ]);
-    expect(result.current.historySnapshot).toEqual([
+    expect(historySnapshot(result.current)).toEqual([
       expect.objectContaining({ id: "current:current-room:0" }),
     ]);
     expect(result.current.statsSnapshot.totalMessages).toBe(1);
@@ -1391,7 +1517,7 @@ describe("useDanmakuRuntime fan medal pauses", () => {
         ruleIds: ["fan-first", "fan-second"],
       },
     });
-    expect(result.current.historySnapshot).toEqual([
+    expect(historySnapshot(result.current)).toEqual([
       expect.objectContaining({ id: "current:visible:3" }),
     ]);
     await act(async () => {

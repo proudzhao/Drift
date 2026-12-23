@@ -40,6 +40,7 @@ test("keeps display patches and window commands", async () => {
   expect(screen.getByRole("slider", { name: "滚动速度" })).toBeEnabled();
   expect(screen.getByRole("switch", { name: "显示用户名" })).toBeEnabled();
   expect(screen.queryByText("过载策略")).not.toBeInTheDocument();
+  expect(screen.queryByText("纵向面板")).not.toBeInTheDocument();
   expect(screen.queryByText(/纵向队列/)).not.toBeInTheDocument();
 
   fireEvent.change(screen.getByRole("slider", { name: "字号" }), {
@@ -119,6 +120,23 @@ test("shows vertical-only controls and forces username semantics", async () => {
   expect(screen.getByText("纵向聊天流始终显示用户名")).toBeVisible();
   expect(screen.getByText("积压 42 条 · 4× 加速")).toBeVisible();
   expect(screen.getByText("本次运行已丢弃 3 条")).toBeVisible();
+  fireEvent.change(screen.getByLabelText("背景颜色"), { target: { value: "#224466" } });
+  fireEvent.change(screen.getByLabelText("背景不透明度"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("面板圆角"), { target: { value: "20" } });
+  await user.click(screen.getByRole("switch", { name: "面板边框" }));
+  await user.click(screen.getByRole("switch", { name: "顶部渐隐" }));
+  expect(onUpdateAppearance.mock.calls).toEqual([
+    [{ verticalBackgroundColor: "#224466" }],
+    [{ verticalBackgroundOpacity: 0 }],
+    [{ verticalRadius: 20 }],
+    [{ verticalBorder: false }],
+    [{ verticalTopFade: false }],
+  ]);
+  await user.click(screen.getByRole("button", { name: "恢复默认面板外观" }));
+  expect(onUpdateAppearance).toHaveBeenLastCalledWith({
+    verticalBackgroundColor: "#08121f", verticalBackgroundOpacity: 0.58,
+    verticalRadius: 10, verticalBorder: true, verticalTopFade: true,
+  });
 
   await user.click(screen.getByRole("button", { name: "实时优先" }));
   expect(onUpdateAppearance).toHaveBeenCalledWith({

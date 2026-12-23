@@ -167,14 +167,6 @@ export function estimateSegmentWidth(segment: LiveMessageSegment, fontSize: numb
     : fontSize * EMOTE_FALLBACK_WIDTH_RATIO;
 }
 
-export function laneCooldownMs(width: number, durationSeconds: number) {
-  const viewportWidth =
-    typeof window === "undefined" ? 1280 : Math.max(1, window.innerWidth);
-  const travelDistance = viewportWidth + width + 64;
-  const pixelsPerMs = travelDistance / (durationSeconds * 1000);
-  return Math.ceil((width + MIN_LANE_GAP_PX) / pixelsPerMs);
-}
-
 export function resolveSuperChatDurationMultiplier(price?: number) {
   if (price === undefined || !Number.isFinite(price) || price < 30) {
     return SUPER_CHAT_DEFAULT_SCROLL_DURATION_RATIO;
@@ -204,6 +196,7 @@ export function createLiveMotion(
 }
 
 export type LiveFlight = {
+  queuedAt?: number;
   track: number;
   span?: number;
   height?: number;
@@ -212,15 +205,13 @@ export type LiveFlight = {
   speed: number;
 };
 
-export function nextLiveTrack(
+export function trackReadyTimes(
   flights: Iterable<LiveFlight>,
   trackCount: number,
   motion: LiveMotion,
   now: number,
-  cursor: number,
   span = 1,
 ) {
-  if (trackCount <= 0) return { track: -1, at: Infinity };
   const available = Array<number>(trackCount).fill(now);
   const clearance = motion.startX - MIN_LANE_GAP_PX;
   for (const flight of flights) {
@@ -233,36 +224,21 @@ export function nextLiveTrack(
       available[index] = Math.max(available[index], safeAt);
     }
   }
+  return available;
+}
+
+export function nextLiveTrack(
+  flights: Iterable<LiveFlight>, trackCount: number, motion: LiveMotion,
+  now: number, cursor: number, span = 1,
+) {
+  if (trackCount <= 0) return { track: -1, at: Infinity };
+  const available = trackReadyTimes(flights, trackCount, motion, now, span);
   let track = cursor % trackCount;
   for (let offset = 1; offset < trackCount; offset++) {
     const index = (cursor + offset) % trackCount;
     if (available[index] < available[track]) track = index;
   }
   return { track, at: available[track] };
-}
-
-export function ensureLaneAvailability(lanes: number[], trackCount: number) {
-  if (lanes.length > trackCount) {
-    lanes.length = trackCount;
-  }
-
-  while (lanes.length < trackCount) {
-    lanes.push(0);
-  }
-}
-
-export function findAvailableTrack(lanes: number[], now: number) {
-  let selectedTrack: number | null = null;
-  let oldestAvailability = Number.POSITIVE_INFINITY;
-
-  lanes.forEach((availableAt, track) => {
-    if (availableAt <= now && availableAt < oldestAvailability) {
-      selectedTrack = track;
-      oldestAvailability = availableAt;
-    }
-  });
-
-  return selectedTrack;
 }
 
 export function isMessageTypeVisible(message: LiveMessage, config: AppConfig) {

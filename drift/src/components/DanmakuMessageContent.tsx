@@ -41,7 +41,7 @@ export function DanmakuMessageContent({
   }
 
   return (
-    <span className="danmaku-content">
+    <span className="danmaku-content" style={item.textColor ? { color: item.textColor } : undefined}>
       <SourceLabel
         colorIndex={item.sourceColorIndex}
         label={item.sourceLabel}

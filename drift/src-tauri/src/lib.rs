@@ -100,11 +100,18 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "edit-dock" && matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Emitter;
+                let _ = window.app_handle().emit_to("main", "dock-attached", false);
+            }
             if window.label() == "main" || window.label() == "control" {
                 if matches!(
                     event,
-                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
-                ) {
+                    tauri::WindowEvent::Moved(_)
+                        | tauri::WindowEvent::Resized(_)
+                        | tauri::WindowEvent::ScaleFactorChanged { .. }
+                ) && !window.is_minimized().unwrap_or(false)
+                {
                     if let Err(error) = window_control::save_window_layout_for_label(
                         window.app_handle(),
                         window.label(),
@@ -118,6 +125,17 @@ pub fn run() {
                     }
                 }
                 tray::prevent_close_to_tray(window, event);
+                if window.label() == "main"
+                    && matches!(
+                        event,
+                        tauri::WindowEvent::Moved(_)
+                            | tauri::WindowEvent::Resized(_)
+                            | tauri::WindowEvent::ScaleFactorChanged { .. }
+                            | tauri::WindowEvent::CloseRequested { .. }
+                    )
+                {
+                    let _ = window_control::edit_dock::sync(window.app_handle(), true);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -133,6 +151,8 @@ pub fn run() {
             tray::hide_window,
             tray::show_window,
             window_control::set_edit_mode,
+            window_control::edit_dock::create_edit_dock,
+            window_control::edit_dock::position_edit_dock,
             window_control::set_edit_mode_shortcut,
             window_control::set_overlay_window_shortcut,
             window_control::set_send_danmaku_shortcut,
@@ -141,6 +161,7 @@ pub fn run() {
             window_control::begin_send_danmaku_window_drag,
             window_control::drag_send_danmaku_window,
             window_control::end_send_danmaku_window_drag,
+            window_control::set_overlay_layout,
             window_control::save_window_layout,
             window_control::load_window_layout,
             bilibili::ws::connect_bilibili_room,

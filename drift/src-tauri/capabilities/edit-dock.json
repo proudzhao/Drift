@@ -1,0 +1,6 @@
+{
+  "identifier": "edit-dock",
+  "description": "Floating editor toolbar",
+  "windows": ["edit-dock"],
+  "permissions": ["core:event:default", "core:window:allow-start-dragging"]
+}

@@ -95,6 +95,11 @@ pub struct AppearanceConfig {
     pub color: String,
     pub message_flow: String,
     pub vertical_overflow_policy: String,
+    pub vertical_background_color: String,
+    pub vertical_background_opacity: f64,
+    pub vertical_radius: i32,
+    pub vertical_border: bool,
+    pub vertical_top_fade: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -163,6 +168,11 @@ impl Default for AppearanceConfig {
             color: "white".to_string(),
             message_flow: "horizontal".to_string(),
             vertical_overflow_policy: "realtime".to_string(),
+            vertical_background_color: "#08121f".to_string(),
+            vertical_background_opacity: 0.58,
+            vertical_radius: 10,
+            vertical_border: true,
+            vertical_top_fade: true,
         }
     }
 }
@@ -490,6 +500,17 @@ fn normalize_app_config(config: &mut AppConfig) -> usize {
     ) {
         config.appearance.vertical_overflow_policy = "realtime".to_string();
     }
+
+    let panel = &mut config.appearance;
+    let color = &panel.vertical_background_color;
+    if color.len() != 7
+        || !color.starts_with('#')
+        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        panel.vertical_background_color = AppearanceConfig::default().vertical_background_color;
+    }
+    panel.vertical_background_opacity = panel.vertical_background_opacity.clamp(0.0, 1.0);
+    panel.vertical_radius = panel.vertical_radius.clamp(0, 24);
 
     normalize_saved_room_groups(&mut config.saved_room_groups);
     let valid_group_ids: HashSet<String> = config
@@ -986,6 +1007,35 @@ mod tests {
 
         assert_eq!(config.appearance.message_flow, "horizontal");
         assert_eq!(config.appearance.vertical_overflow_policy, "realtime");
+        assert_eq!(config.appearance.vertical_background_color, "#08121f");
+        assert_eq!(config.appearance.vertical_background_opacity, 0.58);
+        assert_eq!(config.appearance.vertical_radius, 10);
+        assert!(config.appearance.vertical_border && config.appearance.vertical_top_fade);
+    }
+
+    #[test]
+    fn vertical_panel_config_round_trips_and_clamps_values() {
+        let mut config: AppConfig = serde_json::from_value(json!({
+            "appearance": {
+                "verticalBackgroundColor": "#aBcD21", "verticalBackgroundOpacity": 0,
+                "verticalRadius": 20, "verticalBorder": false, "verticalTopFade": false
+            }
+        }))
+        .unwrap();
+        normalize_app_config(&mut config);
+        let saved = serde_json::to_value(&config.appearance).unwrap();
+        assert_eq!(saved["verticalBackgroundColor"], "#aBcD21");
+        assert_eq!(saved["verticalBackgroundOpacity"], 0.0);
+        assert_eq!(saved["verticalRadius"], 20);
+        assert_eq!(saved["verticalBorder"], false);
+        assert_eq!(saved["verticalTopFade"], false);
+        config.appearance.vertical_background_color = "#xxffff".to_string();
+        config.appearance.vertical_background_opacity = 2.0;
+        config.appearance.vertical_radius = -1;
+        normalize_app_config(&mut config);
+        assert_eq!(config.appearance.vertical_background_color, "#08121f");
+        assert_eq!(config.appearance.vertical_background_opacity, 1.0);
+        assert_eq!(config.appearance.vertical_radius, 0);
     }
 
     #[test]

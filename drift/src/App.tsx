@@ -14,6 +14,8 @@ import { DanmakuOverlay } from "./components/DanmakuOverlay";
 import { OnlineRankCountOverlay } from "./components/OnlineRankCountOverlay";
 import { VerticalChatOverlay } from "./components/VerticalChatOverlay";
 import { GuardVoyage } from "./components/GuardVoyage";
+import { useRenderPerformance } from "./components/RenderPerformanceDrawer";
+import { RenderPerformance } from "./utils/renderPerformance";
 import {
   OverlayEditWorkspace,
   type OverlayResizeDirection,
@@ -95,12 +97,17 @@ function App() {
   const windowLabel = getCurrentWindow().label;
   const [isClickThrough, setIsClickThrough] = useState(true);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [showPerformance, setShowPerformance] = useState(false);
+  const [showMock, setShowMock] = useState(false);
+  const [metrics] = useState(() => new RenderPerformance());
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
   const stageRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState(() => ({
     width: window.innerWidth, height: window.innerHeight, windowHeight: window.innerHeight, topOffset: 16,
   }));
   const [config, setConfig] = useState<AppConfig>(createInitialConfig);
+  const [configReady, setConfigReady] = useState(false);
+  const layoutRequest = useRef(Promise.resolve());
   const { isInitialReady: roomSessionsReady, sessions: roomSessions } = useRoomSessions({
     enabled: windowLabel === "main",
   });
@@ -114,13 +121,13 @@ function App() {
   const {
     enqueueLiveBatch,
     guardAnnouncement,
-    handleMockKindsChange,
-    handleMockRateChange,
-    historySnapshot,
+    handleMockAction,
+    history,
     items,
     messageFlow,
     mock,
     pruneVerticalItems,
+    readLoad,
     removeDanmakuItem,
     startDanmakuItem,
     roomSources,
@@ -128,14 +135,14 @@ function App() {
     setShowHistory,
     showHistory,
     showStats,
-    startMockDanmaku,
     statsSnapshots,
-    stopMockDanmaku,
     verticalFlowStatus,
     verticalItems,
     setVideoFollowing,
     videoFollowing,
   } = useDanmakuRuntime({
+    onlineCounts: onlineRankCounts,
+    metrics,
     config,
     roomSessions,
     roomSessionsReady,
@@ -144,18 +151,27 @@ function App() {
   });
   const videoDensity = calcDensityLimits(config.appearance.density, videoTrackCount);
   const video = useVideoDanmaku({
+    metrics,
     enabled: windowLabel === "main",
     command: "start_video_danmaku_overlay",
     onFollowingChange: setVideoFollowing,
     settings: {
       trackCount: videoTrackCount,
       maxItems: videoDensity.maxItems,
-      perFrame: videoDensity.perFlush,
       fontSize: config.appearance.fontSize,
       duration: config.appearance.scrollDuration,
     },
   });
   const hasOnlineRankCounts = !videoFollowing && onlineRankCounts.length > 0;
+  const layoutFlow = videoFollowing ? "horizontal" : messageFlow;
+  useLayoutEffect(() => {
+    if (windowLabel !== "main" || !configReady) return;
+    let cancelled = false;
+    layoutRequest.current = layoutRequest.current.then(async () => {
+      if (!cancelled) await invoke("set_overlay_layout", { flow: layoutFlow });
+    }).catch(() => console.warn("Failed to switch overlay layout."));
+    return () => { cancelled = true; };
+  }, [windowLabel, configReady, layoutFlow]);
   const verticalFlowStatusRef = useRef(
     selectSafeVerticalFlowStatus(verticalFlowStatus),
   );
@@ -281,6 +297,7 @@ function App() {
       receivedConfigEvent = true;
       if (!disposed) {
         setConfig(mergeAppConfig(event.payload));
+        setConfigReady(true);
       }
     });
 
@@ -293,6 +310,7 @@ function App() {
       const loadedConfig = await invoke<AppConfig>("load_app_config");
       if (!disposed && !receivedConfigEvent) {
         setConfig(mergeAppConfig(loadedConfig));
+        setConfigReady(true);
       }
     })();
 
@@ -358,34 +376,46 @@ function App() {
     };
   }, [hasOnlineRankCounts, windowLabel]);
 
+  const performancePanel = useRenderPerformance({
+    enabled: isEditMode && showPerformance,
+    metrics, stage: stageRef,
+    readLoad: videoFollowing ? video.readLoad : readLoad,
+    mode: videoFollowing ? "视频弹幕" : messageFlow === "vertical" ? "纵向聊天" : "横向弹幕",
+  });
+
   useEffect(() => {
+    if (!isEditMode || !config.mockPanelEnabled) setShowMock(false);
     if (!isEditMode) {
+      setShowPerformance(false);
       setShowHistory(false);
       setShowStats(false);
     }
-  }, [isEditMode, setShowHistory, setShowStats]);
+  }, [isEditMode, config.mockPanelEnabled, setShowHistory, setShowStats]);
 
   function toggleHistoryDrawer() {
-    setShowHistory((prev) => {
-      const next = !prev;
-      if (next) {
-        setShowStats(false);
-      }
-      return next;
-    });
+    setShowMock(false);
+    setShowHistory(prev => !prev);
+    setShowStats(false);
+    setShowPerformance(false);
   }
 
   function toggleStatsDrawer() {
-    setShowStats((prev) => {
-      const next = !prev;
-      if (next) {
-        setShowHistory(false);
-      }
-      return next;
-    });
+    setShowMock(false);
+    setShowStats(prev => !prev);
+    setShowHistory(false);
+    setShowPerformance(false);
+  }
+
+  function togglePerformanceDrawer() {
+    setShowMock(false);
+    setShowPerformance(prev => !prev);
+    setShowHistory(false);
+    setShowStats(false);
   }
 
   function showMockWorkspace() {
+    setShowMock(prev => !prev);
+    setShowPerformance(false);
     setShowHistory(false);
     setShowStats(false);
   }
@@ -433,6 +463,7 @@ function App() {
           <DanmakuOverlay
             key="video"
             items={video.items}
+            onItemStart={video.startItem}
             onItemDone={video.removeItem}
             showEmotes={false}
             showUsername={false}
@@ -440,6 +471,7 @@ function App() {
           />
         ) : messageFlow === "vertical" ? (
           <VerticalChatOverlay
+            panel={config.appearance}
             items={verticalItems}
             onItemsPruned={pruneVerticalItems}
             showEmotes={config.messageDisplay.showEmotes}
@@ -461,19 +493,14 @@ function App() {
       </div>
       {isEditMode ? (
         <OverlayEditWorkspace
-          historyMessages={historySnapshot}
+          theme={config.appearance.theme}
+          onTogglePerformance={togglePerformanceDrawer}
+          performancePanel={performancePanel}
+          showMock={showMock}
+          historyMessages={history}
           mock={
             config.mockPanelEnabled
-              ? {
-                  active: mock.active,
-                  kinds: mock.kinds,
-                  onKindsChange: handleMockKindsChange,
-                  onRateChange: handleMockRateChange,
-                  onStart: startMockDanmaku,
-                  onStop: stopMockDanmaku,
-                  rate: mock.rate,
-                  totalGenerated: mock.totalGenerated,
-                }
+              ? { state: mock, onAction: handleMockAction }
               : null
           }
           onDragStart={startDragging}
@@ -489,6 +516,7 @@ function App() {
           showHistory={showHistory}
           showStats={showStats}
           statsSnapshots={statsSnapshots}
+          onlineCounts={onlineRankCounts}
         />
       ) : null}
     </main>

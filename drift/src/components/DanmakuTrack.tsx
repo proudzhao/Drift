@@ -27,8 +27,8 @@ export const DanmakuTrack = memo(function DanmakuTrack({
   const { motion, id } = item;
   useLayoutEffect(() => {
     const element = elementRef.current;
-    if (!element || !motion) return;
-    const start = () => onStart?.(id, motion.startX + element.offsetWidth);
+    if (!element) return;
+    const start = () => onStart?.(id, motion ? motion.startX + element.offsetWidth : 0);
     const cancel = () => onDone?.(id);
     element.addEventListener("animationstart", start);
     element.addEventListener("animationcancel", cancel);
@@ -78,6 +78,7 @@ export const DanmakuTrack = memo(function DanmakuTrack({
     <div
       className={className}
       ref={elementRef}
+      data-render-id={id}
       onAnimationEnd={(event) => {
         if (event.animationName === "drift-across" || event.animationName === "drift-fixed") {
           onDone?.(item.id);

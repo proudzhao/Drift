@@ -1,3 +1,4 @@
+pub mod edit_dock;
 mod edit_mode;
 mod layout;
 mod send_window;
@@ -96,6 +97,18 @@ pub fn end_send_danmaku_window_drag(state: State<'_, EditModeState>) -> Result<(
 }
 
 #[tauri::command]
+pub fn set_overlay_layout(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    flow: layout::Flow,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("only main can switch overlay layout".into());
+    }
+    layout::switch_layout(&app, flow)
+}
+
+#[tauri::command]
 pub fn save_window_layout(app: AppHandle) -> Result<WindowLayout, String> {
     layout::save_window_layout(app)
 }
@@ -110,17 +123,15 @@ pub fn save_window_layout_for_label(app: &AppHandle, label: &str) -> Result<Wind
 }
 
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
-    layout::restore_window_layout(app.handle());
-    let configured_shortcuts = app_config::read_app_config(app.handle())
-        .map(|config| config.shortcuts)
-        .unwrap_or_else(|error| {
-            tracing::warn!(
-                target: "drift::window",
-                error = %error,
-                "failed to read shortcuts from app config; using default shortcuts"
-            );
-            app_config::ShortcutConfig::default()
-        });
-    shortcuts::register_global_shortcuts(app, &configured_shortcuts)?;
+    let config = app_config::read_app_config(app.handle()).unwrap_or_else(|error| {
+        tracing::warn!(
+            target: "drift::window",
+            error = %error,
+            "failed to read app config; using default window settings"
+        );
+        app_config::AppConfig::default()
+    });
+    layout::restore_window_layout(app.handle(), &config.appearance.message_flow);
+    shortcuts::register_global_shortcuts(app, &config.shortcuts)?;
     Ok(())
 }

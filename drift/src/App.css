@@ -307,13 +307,12 @@ button {
   inset: 0;
   overflow: hidden;
   border: 1px solid rgba(148, 163, 184, 0.18);
-  border-radius: 10px;
-  background: rgba(8, 18, 31, 0.58);
   box-shadow: 0 10px 28px rgba(2, 8, 23, 0.2);
-  opacity: var(--danmaku-opacity, 0.94);
 }
 
 .vertical-chat-scroll {
+  position: relative;
+  opacity: var(--danmaku-opacity, 0.94);
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -322,10 +321,8 @@ button {
 
 .vertical-chat-flow {
   box-sizing: border-box;
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+  position: absolute;
+  inset: auto 0 0;
   padding: 12px;
 }
 
@@ -341,7 +338,18 @@ button {
   line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: normal;
-  animation: vertical-chat-row-fade-in 160ms ease-out both;
+  transform-origin: left bottom;
+  animation: vertical-chat-row-enter 220ms cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.vertical-chat-message[data-entrance="subtle"] {
+  animation-duration: 100ms;
+  --entry-offset: 4px;
+  --entry-scale: 0.96;
+}
+
+.vertical-chat-message[data-entrance="none"] {
+  animation: none;
 }
 
 .danmaku-room-source[data-source-color="1"] {
@@ -413,10 +421,6 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vertical-chat-scroll {
-    scroll-behavior: auto;
-  }
-
   .vertical-chat-message {
     animation: none;
   }
@@ -460,12 +464,14 @@ button {
   }
 }
 
-@keyframes vertical-chat-row-fade-in {
+@keyframes vertical-chat-row-enter {
   from {
     opacity: 0;
+    transform: translateY(var(--entry-offset, 12px)) scale(var(--entry-scale, 0.85));
   }
 
   to {
     opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }

@@ -35,6 +35,21 @@ describe("UI theme config", () => {
 });
 
 describe("message flow config", () => {
+  it("normalizes panel values while preserving transparent, borderless panels", () => {
+    const panel = mergeAppConfig({ appearance: {
+      ...DEFAULT_APP_CONFIG.appearance,
+      verticalBackgroundColor: "invalid",
+      verticalBackgroundOpacity: 0,
+      verticalRadius: 100,
+      verticalBorder: false,
+      verticalTopFade: false,
+    } }).appearance;
+    expect(panel).toMatchObject({
+      verticalBackgroundColor: "#08121f", verticalBackgroundOpacity: 0,
+      verticalRadius: 24, verticalBorder: false, verticalTopFade: false,
+    });
+  });
+
   it("keeps legacy and invalid values on safe defaults", () => {
     expect(DEFAULT_APP_CONFIG.appearance.messageFlow).toBe("horizontal");
     expect(DEFAULT_APP_CONFIG.appearance.verticalOverflowPolicy).toBe("realtime");

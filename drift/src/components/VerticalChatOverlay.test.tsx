@@ -1,11 +1,10 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { DEFAULT_VERTICAL_PANEL } from "../types/config";
 import { afterEach, expect, test, vi } from "vitest";
 import appCss from "../App.css?raw";
 import type { VerticalChatItem } from "../types/danmaku";
 import { VerticalChatOverlay } from "./VerticalChatOverlay";
-
-const originalScrollTo = HTMLElement.prototype.scrollTo;
 
 function item(patch: Partial<VerticalChatItem> = {}): VerticalChatItem {
   return {
@@ -36,11 +35,7 @@ function installMatchMedia(matches: boolean) {
 
 afterEach(() => {
   clearMocks();
-  if (originalScrollTo) {
-    HTMLElement.prototype.scrollTo = originalScrollTo;
-  } else {
-    Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
-  }
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -177,217 +172,125 @@ test("keeps combined semantic classes and full wrapping styles", () => {
   expect(appCss).toContain("pointer-events: none");
 });
 
-test("uses one full-container background instead of separate message cards", () => {
-  expect(appCss).toMatch(
-    /\.vertical-chat-overlay\s*\{[^}]*background:\s*rgba\(8, 18, 31, 0\.58\)/s,
+test("keeps the panel independent from message opacity and hides chrome at zero", () => {
+  const { container, rerender } = render(
+    <VerticalChatOverlay items={[item()]} onItemsPruned={vi.fn()} showEmotes />,
   );
-  expect(appCss).toMatch(
-    /\.vertical-chat-scroll\s*\{[^}]*mask-image:\s*linear-gradient/s,
-  );
-  expect(appCss).toMatch(
-    /\.vertical-chat-message\s*\{[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent/s,
-  );
-  expect(appCss).toContain("animation: vertical-chat-row-fade-in");
-  expect(appCss).toMatch(
-    /@keyframes vertical-chat-row-fade-in\s*\{[^}]*opacity:\s*0;[^}]*}\s*to\s*\{[^}]*opacity:\s*1/s,
-  );
-  expect(appCss).not.toContain("background: rgba(38, 29, 9, 0.62)");
-});
-
-test("scrolls to the bottom and prunes rows above the viewport", async () => {
-  installMatchMedia(false);
-  const onItemsPruned = vi.fn();
-  const scrollTo = vi.fn();
-  HTMLElement.prototype.scrollTo = scrollTo;
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(240);
-  vi.spyOn(
-    HTMLElement.prototype,
-    "getBoundingClientRect",
-  ).mockImplementation(function (this: HTMLElement) {
-    const element = this;
-    if (element.classList.contains("vertical-chat-scroll")) {
-      return {
-        top: 10,
-        bottom: 170,
-        left: 0,
-        right: 320,
-        width: 320,
-        height: 160,
-        x: 0,
-        y: 10,
-        toJSON: () => ({}),
-      } as DOMRect;
-    }
-    if (element.dataset.messageId === "old") {
-      return {
-        top: -20,
-        bottom: 5,
-        left: 0,
-        right: 320,
-        width: 320,
-        height: 25,
-        x: 0,
-        y: -20,
-        toJSON: () => ({}),
-      } as DOMRect;
-    }
-    return {
-      top: 120,
-      bottom: 150,
-      left: 0,
-      right: 320,
-      width: 320,
-      height: 30,
-      x: 0,
-      y: 120,
-      toJSON: () => ({}),
-    } as DOMRect;
-  });
-  const { rerender } = render(
-    <VerticalChatOverlay
-      items={[item({ id: "old" })]}
-      onItemsPruned={onItemsPruned}
-      showEmotes
-    />,
-  );
-
+  const panel = screen.getByLabelText("Drift vertical chat");
+  expect(panel).toHaveStyle({ borderRadius: "10px", backgroundColor: "#08121f94" });
   rerender(
     <VerticalChatOverlay
-      items={[item({ id: "old" }), item({ id: "new" })]}
-      onItemsPruned={onItemsPruned}
-      showEmotes
-    />,
-  );
-
-  await waitFor(() =>
-    expect(scrollTo).toHaveBeenCalledWith({
-      behavior: "smooth",
-      top: 240,
-    }),
-  );
-  window.dispatchEvent(new Event("resize"));
-  await waitFor(() => expect(onItemsPruned).toHaveBeenCalledWith(["old"]));
-});
-
-test("reanchors to the bottom on resize before pruning after scrolling settles", async () => {
-  installMatchMedia(false);
-  const onItemsPruned = vi.fn();
-  const scrollTo = vi.fn();
-  HTMLElement.prototype.scrollTo = scrollTo;
-  let scrollHeight = 240;
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-    () => scrollHeight,
-  );
-  vi.spyOn(
-    HTMLElement.prototype,
-    "getBoundingClientRect",
-  ).mockImplementation(function (this: HTMLElement) {
-    if (this.classList.contains("vertical-chat-scroll")) {
-      return { top: 10 } as DOMRect;
-    }
-    return {
-      bottom: this.dataset.messageId === "new" ? 150 : 5,
-    } as DOMRect;
-  });
-  render(
-    <VerticalChatOverlay
-      items={[item({ id: "old" }), item({ id: "new" })]}
-      onItemsPruned={onItemsPruned}
-      showEmotes
-    />,
-  );
-  scrollTo.mockClear();
-  scrollHeight = 360;
-
-  window.dispatchEvent(new Event("resize"));
-
-  expect(scrollTo).toHaveBeenCalledWith({ behavior: "smooth", top: 360 });
-  expect(onItemsPruned).not.toHaveBeenCalled();
-  await waitFor(() => expect(onItemsPruned).toHaveBeenCalledWith(["old"]));
-  expect(scrollTo.mock.invocationCallOrder[0]).toBeLessThan(
-    onItemsPruned.mock.invocationCallOrder[0],
-  );
-});
-
-test("batches departed rows after programmatic scrolling settles", async () => {
-  installMatchMedia(false);
-  const onItemsPruned = vi.fn();
-  HTMLElement.prototype.scrollTo = vi.fn();
-  vi.spyOn(
-    HTMLElement.prototype,
-    "getBoundingClientRect",
-  ).mockImplementation(function (this: HTMLElement) {
-    if (this.classList.contains("vertical-chat-scroll")) {
-      return { top: 10 } as DOMRect;
-    }
-    return {
-      bottom: this.dataset.messageId === "new" ? 150 : 5,
-    } as DOMRect;
-  });
-  const { container } = render(
-    <VerticalChatOverlay
-      items={[
-        item({ id: "older" }),
-        item({ id: "old" }),
-        item({ id: "new" }),
-      ]}
-      onItemsPruned={onItemsPruned}
-      showEmotes
-    />,
-  );
-  const scrollElement = container.querySelector(".vertical-chat-scroll");
-
-  fireEvent.scroll(scrollElement as Element);
-  fireEvent.scroll(scrollElement as Element);
-
-  await waitFor(() => {
-    expect(onItemsPruned).toHaveBeenCalledTimes(1);
-    expect(onItemsPruned).toHaveBeenCalledWith(["older", "old"]);
-  });
-});
-
-test("never prunes the newest FIFO row when every rectangle is zero-sized", async () => {
-  installMatchMedia(false);
-  const onItemsPruned = vi.fn();
-  HTMLElement.prototype.scrollTo = vi.fn();
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-    top: 0,
-    bottom: 0,
-  } as DOMRect);
-  const { container } = render(
-    <VerticalChatOverlay
-      items={[item({ id: "old" }), item({ id: "new" })]}
-      onItemsPruned={onItemsPruned}
-      showEmotes
-    />,
-  );
-
-  fireEvent.scroll(
-    container.querySelector(".vertical-chat-scroll") as Element,
-  );
-
-  await waitFor(() => expect(onItemsPruned).toHaveBeenCalledWith(["old"]));
-  expect(onItemsPruned).not.toHaveBeenCalledWith(["old", "new"]);
-});
-
-test("scrolls immediately when reduced motion is enabled", async () => {
-  installMatchMedia(true);
-  const scrollTo = vi.fn();
-  HTMLElement.prototype.scrollTo = scrollTo;
-  vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(240);
-
-  render(
-    <VerticalChatOverlay
+      panel={{ ...DEFAULT_VERTICAL_PANEL, verticalBackgroundOpacity: 0, verticalRadius: 16, verticalTopFade: false }}
       items={[item()]}
-      onItemsPruned={() => undefined}
+      onItemsPruned={vi.fn()}
       showEmotes
     />,
   );
+  expect(panel.style.borderRadius).toBe("16px");
+  expect(panel.style.boxShadow).toBe("none");
+  expect(panel.style.borderColor).toBe("transparent");
+  expect(panel.style.backgroundColor).toBe("rgba(8, 18, 31, 0)");
+  expect(container.querySelector<HTMLElement>(".vertical-chat-scroll")!.style.maskImage).toBe("none");
+  expect(appCss).toMatch(/\.vertical-chat-scroll\s*\{[^}]*opacity: var\(--danmaku-opacity/);
+  expect(appCss).toContain("transform-origin: left bottom");
+  expect(appCss).toContain("translateY(var(--entry-offset, 12px)) scale(var(--entry-scale, 0.85))");
+  expect(appCss).toMatch(/\[data-entrance="subtle"\]\s*\{[^}]*animation-duration: 100ms/);
+  expect(appCss).toMatch(/\[data-entrance="none"\]\s*\{[^}]*animation: none/);
+});
 
-  await waitFor(() =>
-    expect(scrollTo).toHaveBeenCalledWith({
-      behavior: "auto",
-      top: 240,
-    }),
+function mockLayout() {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("vertical-chat-flow")) {
+      return { height: this.childElementCount * 40, width: 360 } as DOMRect;
+    }
+    return { top: 0, height: 160, bottom: this.dataset.messageId?.startsWith("old") ? -5 : 160 } as DOMRect;
+  });
+}
+
+test("continues an in-flight push from the previous visual position and settles", () => {
+  installMatchMedia(false);
+  mockLayout();
+  vi.useFakeTimers();
+  const rows = [item({ id: "one" }), item({ id: "two" }), item({ id: "three" })];
+  const view = (count: number) => (
+    <VerticalChatOverlay items={rows.slice(0, count)} onItemsPruned={vi.fn()} showEmotes />
   );
+  const { container, rerender } = render(view(1));
+  const flow = container.querySelector<HTMLElement>(".vertical-chat-flow")!;
+  const offset = () => parseFloat(flow.style.transform.split(",")[1]);
+  expect(flow.style.transform).toBe("");
+  rerender(view(2));
+  expect(offset()).toBe(40);
+  act(() => vi.advanceTimersByTime(64));
+  const remaining = offset();
+  expect(remaining).toBeGreaterThan(0);
+  expect(remaining).toBeLessThan(40);
+  rerender(view(3));
+  expect(offset()).toBeCloseTo(remaining + 40);
+  act(() => vi.advanceTimersByTime(600));
+  expect(flow.style.transform).toBe("");
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("uses the appended height when pruning and adding a row in the same render", () => {
+  installMatchMedia(false);
+  mockLayout();
+  vi.useFakeTimers();
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(40);
+  const view = (ids: string[]) => (
+    <VerticalChatOverlay items={ids.map((id) => item({ id }))} onItemsPruned={vi.fn()} showEmotes />
+  );
+  const { container, rerender } = render(view(["old", "retained"]));
+  rerender(view(["retained", "new"]));
+  const flow = container.querySelector<HTMLElement>(".vertical-chat-flow")!;
+  expect(flow.style.transform).toContain("40px");
+});
+
+test("prunes departed rows during a stream without moving retained rows or pruning the newest", () => {
+  installMatchMedia(false);
+  mockLayout();
+  vi.useFakeTimers();
+  const prune = vi.fn();
+  const rows = [item({ id: "older" }), item({ id: "old" }), item({ id: "old-but-newest" })];
+  const view = (items: VerticalChatItem[]) => (
+    <VerticalChatOverlay items={items} onItemsPruned={prune} showEmotes />
+  );
+  const { container, rerender, unmount } = render(view(rows.slice(0, 2)));
+  act(() => vi.advanceTimersByTime(80));
+  rerender(view(rows));
+  act(() => vi.advanceTimersByTime(40));
+  expect(prune).toHaveBeenCalledWith(["older", "old"]);
+  const flow = container.querySelector<HTMLElement>(".vertical-chat-flow")!;
+  const previous = flow.style.transform;
+  rerender(view(rows.slice(2)));
+  expect(flow.style.transform).toBe(previous);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("reduced motion skips the push and resize still prunes offscreen rows", () => {
+  installMatchMedia(true);
+  mockLayout();
+  vi.useFakeTimers();
+  const prune = vi.fn();
+  const { container, rerender } = render(
+    <VerticalChatOverlay items={[item({ id: "old" })]} onItemsPruned={prune} showEmotes />,
+  );
+  rerender(
+    <VerticalChatOverlay items={[item({ id: "old" }), item()]} onItemsPruned={prune} showEmotes />,
+  );
+  window.dispatchEvent(new Event("resize"));
+  expect(container.querySelector<HTMLElement>(".vertical-chat-flow")!.style.transform).toBe("");
+  act(() => vi.advanceTimersByTime(120));
+  expect(prune).toHaveBeenCalledWith(["old"]);
+});
+
+test("keeps only the latest row if the entire viewport collapses", () => {
+  vi.useFakeTimers();
+  const prune = vi.fn();
+  render(
+    <VerticalChatOverlay items={[item({ id: "old" }), item()]} onItemsPruned={prune} showEmotes />,
+  );
+  act(() => vi.advanceTimersByTime(120));
+  expect(prune).toHaveBeenCalledWith(["old"]);
 });

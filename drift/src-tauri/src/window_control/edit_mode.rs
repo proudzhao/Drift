@@ -43,6 +43,8 @@ fn apply_edit_mode(
 
     if enabled {
         show_overlay_window(app)?;
+    } else {
+        super::edit_dock::dispose(app);
     }
     set_click_through(app, !enabled)?;
 
@@ -106,9 +108,11 @@ pub(super) fn toggle_overlay_window(app: &AppHandle) -> Result<(), String> {
 
     if is_visible {
         window.hide().map_err(|error| error.to_string())?;
+        let _ = super::edit_dock::sync(app, false);
         tracing::info!(target: "drift::window", "overlay window hidden from shortcut");
     } else {
         window.show().map_err(|error| error.to_string())?;
+        let _ = super::edit_dock::sync(app, false);
         tracing::info!(target: "drift::window", "overlay window shown from shortcut");
     }
 

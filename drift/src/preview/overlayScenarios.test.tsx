@@ -278,11 +278,11 @@ test("provides idle and active mock states", () => {
   const idle = render(
     <OverlayScenarioPreview scenarioId="overlay-mock-idle" />,
   );
-  expect(screen.getByText("Mock · 已停止")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Mock 运行中")).not.toBeInTheDocument();
   idle.unmount();
 
   render(<OverlayScenarioPreview scenarioId="overlay-mock-active" />);
-  expect(screen.getByText("Mock · 运行中")).toBeInTheDocument();
+  expect(screen.getByLabelText("Mock 运行中")).toBeInTheDocument();
   expect(screen.getByText("已生成 1,248 条")).toBeInTheDocument();
 });
 
@@ -352,13 +352,13 @@ test("provides empty and filled statistics", () => {
   const empty = render(
     <OverlayScenarioPreview scenarioId="overlay-stats-empty" />,
   );
-  expect(screen.getByText("暂无用户")).toBeInTheDocument();
-  expect(screen.getByText("暂无高频词")).toBeInTheDocument();
+  expect(screen.getByText("暂无活跃发言数据")).toBeInTheDocument();
+  expect(screen.getByText("暂无近期热词数据")).toBeInTheDocument();
   empty.unmount();
 
   render(<OverlayScenarioPreview scenarioId="overlay-stats-filled" />);
-  expect(screen.getByText("用于检查截断的超长用户名_Official")).toBeInTheDocument();
-  expect(screen.getByText("超长高频词条用于检查截断")).toBeInTheDocument();
+  expect(within(screen.getByLabelText("活跃发言")).getByText("用于检查截断的超长用户名_Official")).toBeInTheDocument();
+  expect(screen.getByText("好听")).toBeInTheDocument();
   expectTotalMessagesTileValue("100");
 });
 

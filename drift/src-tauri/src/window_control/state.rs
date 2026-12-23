@@ -7,6 +7,7 @@ use super::shortcuts::{
 };
 
 pub struct EditModeState {
+    pub(super) dock: Mutex<super::edit_dock::DockState>,
     pub(super) enabled: Mutex<bool>,
     pub(super) shortcut: Mutex<ShortcutBinding>,
     pub(super) overlay_shortcut: Mutex<ShortcutBinding>,
@@ -17,6 +18,7 @@ pub struct EditModeState {
 impl Default for EditModeState {
     fn default() -> Self {
         Self {
+            dock: Mutex::default(),
             enabled: Mutex::new(false),
             shortcut: Mutex::new(default_shortcut_binding()),
             overlay_shortcut: Mutex::new(default_overlay_shortcut_binding()),

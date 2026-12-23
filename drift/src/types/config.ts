@@ -52,7 +52,17 @@ export type SavedRoom = {
   updatedAt: string;
 };
 
-export type AppearanceConfig = {
+export const DEFAULT_VERTICAL_PANEL = {
+  verticalBackgroundColor: "#08121f",
+  verticalBackgroundOpacity: 0.58,
+  verticalRadius: 10,
+  verticalBorder: true,
+  verticalTopFade: true,
+};
+
+export type VerticalPanelConfig = typeof DEFAULT_VERTICAL_PANEL;
+
+export type AppearanceConfig = VerticalPanelConfig & {
   fontSize: number;
   fontFamily: string;
   theme: UiTheme;
@@ -168,6 +178,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     color: "white",
     messageFlow: "horizontal",
     verticalOverflowPolicy: "realtime",
+    ...DEFAULT_VERTICAL_PANEL,
   },
   messageDisplay: {
     showDanmaku: true,
@@ -187,6 +198,23 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   },
   mockPanelEnabled: false,
 };
+
+function normalizeVerticalPanel(panel: Partial<VerticalPanelConfig> = {}): VerticalPanelConfig {
+  const defaults = DEFAULT_VERTICAL_PANEL;
+  const { verticalBackgroundColor, verticalBackgroundOpacity, verticalRadius } = panel;
+  return {
+    verticalBackgroundColor:
+      typeof verticalBackgroundColor === "string" && /^#[0-9a-f]{6}$/i.test(verticalBackgroundColor)
+        ? verticalBackgroundColor : defaults.verticalBackgroundColor,
+    verticalBackgroundOpacity:
+      typeof verticalBackgroundOpacity === "number" && Number.isFinite(verticalBackgroundOpacity)
+        ? Math.max(0, Math.min(1, verticalBackgroundOpacity)) : defaults.verticalBackgroundOpacity,
+    verticalRadius: typeof verticalRadius === "number" && Number.isFinite(verticalRadius)
+      ? Math.max(0, Math.min(24, Math.round(verticalRadius))) : defaults.verticalRadius,
+    verticalBorder: typeof panel.verticalBorder === "boolean" ? panel.verticalBorder : defaults.verticalBorder,
+    verticalTopFade: typeof panel.verticalTopFade === "boolean" ? panel.verticalTopFade : defaults.verticalTopFade,
+  };
+}
 
 export function mergeAppConfig(config: Partial<AppConfig>): AppConfig {
   const savedRoomGroups = normalizeSavedRoomGroups(config.savedRoomGroups);
@@ -216,6 +244,7 @@ export function mergeAppConfig(config: Partial<AppConfig>): AppConfig {
     appearance: {
       ...DEFAULT_APP_CONFIG.appearance,
       ...config.appearance,
+      ...normalizeVerticalPanel(config.appearance),
       theme:
         config.appearance?.theme === "light"
           ? "light"

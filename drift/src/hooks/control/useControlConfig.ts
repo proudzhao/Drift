@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_VERTICAL_PANEL } from "../../types/config";
 import type {
   AppConfig,
   AppearanceConfig,
@@ -97,6 +98,7 @@ export function useControlConfig({
       color: "white",
       messageFlow: "horizontal",
       verticalOverflowPolicy: "realtime",
+      ...DEFAULT_VERTICAL_PANEL,
     });
   }
 

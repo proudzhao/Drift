@@ -1,6 +1,6 @@
 import type { VerticalOverflowPolicy } from "./config";
 
-export type VerticalSpeedMultiplier = 1 | 2 | 4 | 8;
+export type VerticalSpeedMultiplier = number;
 
 export type VerticalFlowStatus = {
   active: boolean;

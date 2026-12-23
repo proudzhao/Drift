@@ -41,6 +41,9 @@ const INVALID_STATUS_PAYLOADS: Array<[string, unknown]> = [
   ],
   ["a fractional dropped total", { ...SAFE_STATUS, droppedTotal: 1.5 }],
   ["an unsupported multiplier", { ...SAFE_STATUS, speedMultiplier: 99 }],
+  ["a slow multiplier", { ...SAFE_STATUS, speedMultiplier: 0.9 }],
+  ["an infinite multiplier", { ...SAFE_STATUS, speedMultiplier: Infinity }],
+  ["a NaN multiplier", { ...SAFE_STATUS, speedMultiplier: NaN }],
 ];
 
 const eventMock = vi.hoisted(() => ({
@@ -112,7 +115,7 @@ test("accepts only the safe status shape", async () => {
     active: true,
     policy: "complete",
     backlog: 42,
-    speedMultiplier: 4,
+    speedMultiplier: 2.7,
     droppedTotal: 3,
     roomId: 6,
     user: "private",
@@ -124,7 +127,7 @@ test("accepts only the safe status shape", async () => {
     active: true,
     policy: "complete",
     backlog: 42,
-    speedMultiplier: 4,
+    speedMultiplier: 2.7,
     droppedTotal: 3,
   });
   expect(Object.keys(result.current).sort()).toEqual([

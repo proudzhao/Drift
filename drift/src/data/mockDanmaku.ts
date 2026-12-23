@@ -4,6 +4,60 @@ export const MOCK_KINDS: readonly LiveMessageKind[] = [
   "danmaku", "gift", "super_chat", "guard",
 ];
 
+export type MockSettings = {
+  scene: string;
+  weights: Record<LiveMessageKind, number>;
+  rate: number;
+  duration: number;
+};
+
+function scene(name: string, rate: number, danmaku: number, gift = 0, super_chat = 0, guard = 0): MockSettings {
+  return { scene: name, rate, weights: { danmaku, gift, super_chat, guard }, duration: 0 };
+}
+
+export const mockScenes = [
+  scene("日常直播", 5, 97, 2.5, 0.4, 0.1),
+  scene("热门直播", 20, 94, 5, 0.8, 0.2),
+  scene("互动专场", 10, 75, 20, 4, 1),
+  scene("纯文字", 10, 100),
+  scene("压力测试", 100, 100),
+];
+
+export function validMockSettings({ rate, duration, weights }: MockSettings) {
+  return Number.isInteger(rate) && rate >= 1 && rate <= 200 && [0, 30, 60, 300].includes(duration)
+    && MOCK_KINDS.every(kind => Number.isFinite(weights?.[kind]) && weights[kind] >= 0 && weights[kind] <= 9999);
+}
+
+export function weightSum(weights: MockSettings["weights"]) {
+  return MOCK_KINDS.reduce((sum, kind) => sum + weights[kind], 0);
+}
+
+export function randomKind(weights: MockSettings["weights"]) {
+  let roll = Math.random() * weightSum(weights);
+  return MOCK_KINDS.find(kind => (roll -= weights[kind]) < 0);
+}
+
+export type ManualMock = { user: string } & (
+  | { kind: "danmaku"; text: string; color: string }
+  | { kind: "gift"; giftId: number; count: number }
+  | { kind: "super_chat"; text: string; price: number; duration: number }
+  | { kind: "guard"; level: 1 | 2 | 3 }
+);
+
+export type MockAction = "start" | "stop" | "clear" | { settings: MockSettings } | { manual: ManualMock };
+export type MockState = {
+  active: boolean;
+  settings: MockSettings;
+  elapsed: number;
+  totalGenerated: number;
+  blocked?: string;
+  queuedGuards: number;
+};
+
+export const initialMock: MockState = {
+  active: false, settings: mockScenes[0], elapsed: 0, totalGenerated: 0, queuedGuards: 0,
+};
+
 type MockSegmentedMessage = {
   text: string;
   segments: NonNullable<LiveMessage["segments"]>;
@@ -136,7 +190,7 @@ const longTexts = [
   "做菜的教程看再多也不如自己动手试试，主播真的适合当老师好好好",
 ];
 
-const mockGifts = [
+export const mockGifts = [
   { giftId: 34016, giftName: "小花花" },
   { giftId: 34391, giftName: "人气票" },
   { giftId: 31212, giftName: "打call" },
@@ -145,7 +199,7 @@ const mockGifts = [
   { giftId: 34021, giftName: "小电视飞船" },
   { giftId: 34980, giftName: "告白气球" },
 ];
-const mockGuards = [
+export const mockGuards = [
   { level: 3, name: "舰长" },
   { level: 2, name: "提督" },
   { level: 1, name: "总督" },
@@ -205,7 +259,7 @@ function buildMockSuperChatMessage(id: string, user: string): LiveMessage {
   };
 }
 
-function superChatColorForPrice(price: number) {
+export function superChatColorForPrice(price: number) {
   if (price >= 2000) return "#ab1932";
   if (price >= 1000) return "#e54d4d";
   if (price >= 500) return "#e09544";
@@ -215,7 +269,41 @@ function superChatColorForPrice(price: number) {
   return "#eff6ff";
 }
 
-export function generateMockMessage(kind: LiveMessageKind): LiveMessage {
+export const randomMockName = () => pick(mockUsers);
+export function randomMockText(type: string) {
+  if (type === "表情") return pick(mockEmoteMessages).text;
+  if (type === "超长") return longTexts.join("，");
+  return type === "短句" ? pick(shortTexts) : pick(mediumTexts);
+}
+
+export function manualMockMessage(input: ManualMock): LiveMessage | undefined {
+  const user = input.user.trim() || randomMockName();
+  const id = `mock-manual-${Date.now()}-${++mockSeq}`;
+  const { kind } = input;
+  if (kind === "gift") {
+    const gift = mockGifts.find(entry => entry.giftId === input.giftId);
+    if (!gift || !Number.isInteger(input.count) || input.count < 1 || input.count > 9999) return;
+    return { id, user, kind, ...gift, giftCount: input.count, text: `${user} 送出 ${gift.giftName} x${input.count}` };
+  }
+  if (kind === "guard") {
+    const guard = mockGuards.find(entry => entry.level === input.level);
+    if (!guard) return;
+    return { id, user, kind, guardLevel: guard.level, guardName: guard.name, text: `${user} 开通 ${guard.name}` };
+  }
+  const text = input.text.trim();
+  if (!text) return;
+  if (kind === "super_chat") {
+    const { price, duration } = input;
+    if (!Number.isInteger(price) || price < 1 || price > 999999) return;
+    const sample = mockSuperChats.filter(item => item.price <= price).sort((left, right) => right.price - left.price)[0];
+    return { id, user, kind, text, superChatPrice: price, superChatColor: superChatColorForPrice(price),
+      superChatDuration: duration || sample?.duration || 45 };
+  }
+  const emote = mockEmoteMessages.find(entry => entry.text === text);
+  return { id, user, kind, text, textColor: input.color, segments: emote && cloneSegments(emote.segments) };
+}
+
+export function generateMockMessage(kind: LiveMessageKind, textOnly = false): LiveMessage {
   mockSeq += 1;
 
   const user = pick(mockUsers);
@@ -253,7 +341,7 @@ export function generateMockMessage(kind: LiveMessageKind): LiveMessage {
   }
 
   const roll = Math.random();
-  if (roll >= 0.88) {
+  if (!textOnly && roll >= 0.88) {
     return buildMockEmoteMessage(`mock-emote-${Date.now()}-${mockSeq}`, user);
   }
 

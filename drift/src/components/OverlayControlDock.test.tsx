@@ -20,7 +20,7 @@ test("hides the mock status when diagnostics disabled", () => {
   expect(screen.queryByText("Mock", { exact: false })).not.toBeInTheDocument();
 });
 
-test("keeps the bottom dock layout marker and active drawer state", () => {
+test("uses a floating dock with no permanent shortcut or title", () => {
   render(
     <OverlayControlDock
       drawerOpen
@@ -36,29 +36,31 @@ test("keeps the bottom dock layout marker and active drawer state", () => {
 
   expect(screen.getByRole("navigation", { name: "编辑工作台" })).toHaveClass(
     "overlay-control-dock",
-    "absolute",
-    "bottom-3",
-    "left-3",
-    "right-3",
     "pointer-events-auto",
     "box-border",
   );
+  expect(screen.queryByText("编辑模式")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "完成编辑" })).toHaveAttribute("title", "完成编辑 · Command+Option+K");
   expect(screen.getByRole("navigation", { name: "编辑工作台" })).toHaveAttribute(
     "data-drawer-open",
     "true",
   );
 });
 
-test("shows read-only mock status and forwards workspace actions", async () => {
+test("shows mock status and forwards workspace actions", async () => {
   const user = userEvent.setup();
   const onToggleHistory = vi.fn();
   const onToggleStats = vi.fn();
   const onExit = vi.fn();
+  const onTogglePerformance = vi.fn();
+  const onShowMock = vi.fn();
   render(
     <OverlayControlDock
       drawerOpen
       mockActive
       onExit={onExit}
+      onTogglePerformance={onTogglePerformance}
+      onShowMock={onShowMock}
       onToggleHistory={onToggleHistory}
       onToggleStats={onToggleStats}
       shortcut="Command+Option+K"
@@ -67,7 +69,11 @@ test("shows read-only mock status and forwards workspace actions", async () => {
     />,
   );
 
-  expect(screen.getByText("运行中", { exact: false })).toBeVisible();
+  expect(screen.getByLabelText("Mock 运行中")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mock 弹幕" }));
+  expect(onShowMock).toHaveBeenCalledOnce();
+  await user.click(screen.getByRole("button", { name: "渲染性能" }));
+  expect(onTogglePerformance).toHaveBeenCalledOnce();
   expect(screen.getByRole("button", { name: "弹幕历史" })).toHaveAttribute(
     "aria-pressed",
     "true",

@@ -43,8 +43,10 @@ function setup() {
 const comment = (text: string) => [{ positionMs: 2000, text }];
 
 test("places fixed and reverse text without crossing active tracks", () => {
+  vi.useFakeTimers();
   const { send } = setup();
   send(1, { due: [5, 4, 6, 1].map(mode => ({ positionMs: 2000, text: `mode-${mode}`, mode })) });
+  act(() => vi.advanceTimersByTime(800));
   const track = (mode: number) => screen.getByText(`mode-${mode}`).closest<HTMLElement>(".danmaku")!;
   expect(track(5)).toHaveClass("video-top");
   expect(track(4)).toHaveClass("video-bottom");
@@ -56,18 +58,37 @@ test("places fixed and reverse text without crossing active tracks", () => {
 });
 
 test("briefly queues bursts, discarding stale or invalidated text", () => {
+  vi.useFakeTimers();
   const { send } = setup();
   const due = Array.from({ length: 6 }, (_, index) => comment(`burst-${index}`)[0]);
   send(1, { due });
+  expect(screen.queryByText("burst-1")).toBeNull();
+  act(() => vi.advanceTimersByTime(300));
+  expect(screen.getByText("burst-1")).toBeVisible();
   expect(screen.queryByText("burst-5")).toBeNull();
+  act(() => vi.advanceTimersByTime(1150));
   send(2, { positionMs: 3450 });
   expect(screen.getByText("burst-5")).toBeVisible();
   send(3, { revision: 2, due });
   send(4, { revision: 2, positionMs: 3600 });
+  act(() => vi.advanceTimersByTime(1450));
   expect(screen.queryByText("burst-5")).toBeNull();
   send(5, { revision: 3, due });
   send(6, { revision: 4, positionMs: 2100 });
+  act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByRole("region")).toBeEmptyDOMElement();
+});
+
+test.each(["paused", "buffering"])("cancels scheduled starts on %s", status => {
+  vi.useFakeTimers();
+  const { send } = setup();
+  send(1, { due: [...comment("running"), ...comment("queued")] });
+  send(2, { status });
+  act(() => vi.advanceTimersByTime(2000));
+  expect(screen.getByText("running")).toBeVisible();
+  send(3);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.queryByText("queued")).toBeNull();
 });
 
 test("renders literal text and freezes the same track while paused", () => {

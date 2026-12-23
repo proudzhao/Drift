@@ -10,10 +10,11 @@ import type { HistoryMessage } from "../components/DanmakuHistoryDrawer";
 import type { DanmakuItem, VerticalChatItem } from "../types/danmaku";
 import type { OnlineRankCountItem } from "../hooks/useOnlineRankCounts";
 import type { RoomSourceOption } from "../types/roomSession";
-import { createFollowedUserPreviewItems, MOCK_KINDS } from "../data/mockDanmaku";
+import { createFollowedUserPreviewItems, initialMock } from "../data/mockDanmaku";
 import {
   createEmptyScopedStatsSnapshots,
-  type ScopedStatsSnapshots,
+  appendScopedStats, buildScopedStatsSnapshots, createScopedStatsState, updateScopedOnline,
+  type ScopedStatsSnapshots, type StatsMessage,
 } from "../utils/danmakuStats";
 import { calculateTrackCount } from "../utils/danmakuRuntime";
 import { ThemeScenarioScope } from "./ThemeScenarioScope";
@@ -168,83 +169,45 @@ const PREVIEW_ROOM_FILTER_HISTORY: HistoryMessage[] = [
   },
 ];
 
-const PREVIEW_ROOM_FILTER_STATS: ScopedStatsSnapshots = {
-  all: {
-    startedAt: 1,
-    updatedAt: 2,
-    totalMessages: 9,
-    lastMinuteMessages: 5,
-    lastFiveMinuteMessages: 9,
-    messagesPerMinute: 5,
-    kindCounts: { danmaku: 5, super_chat: 1, gift: 2, guard: 1 },
-    topUsers: [{ user: "全局固定观众", count: 3 }],
-    topWords: [{ word: "全局固定词", count: 2 }],
-  },
-  byRoom: {
-    6: {
-      startedAt: 1,
-      updatedAt: 2,
-      totalMessages: 6,
-      lastMinuteMessages: 4,
-      lastFiveMinuteMessages: 6,
-      messagesPerMinute: 4,
-      kindCounts: { danmaku: 4, super_chat: 0, gift: 1, guard: 1 },
-      topUsers: [{ user: "房间 6 观众", count: 2 }],
-      topWords: [{ word: "房间 6 词条", count: 2 }],
-    },
-    7: {
-      startedAt: 1,
-      updatedAt: 2,
-      totalMessages: 3,
-      lastMinuteMessages: 1,
-      lastFiveMinuteMessages: 3,
-      messagesPerMinute: 1,
-      kindCounts: { danmaku: 1, super_chat: 1, gift: 1, guard: 0 },
-      topUsers: [{ user: "房间 7 观众", count: 2 }],
-      topWords: [{ word: "房间 7 词条", count: 1 }],
-    },
-  },
-};
+function previewStats(size: number) {
+  const history: HistoryMessage[] = [];
+  const now = Date.now();
+  const start = now - 29 * 60_000 - 45_000;
+  const states = createScopedStatsState(start);
+  let minute = 0;
+  for (let index = 0; index < size; index++) {
+    const slot = index % 20;
+    const message = {
+      id: `stats-${index}`,
+      sourceRoomId: index < Math.ceil(size * 0.6) ? 6 : 7,
+      user: ["用于检查截断的超长用户名_Official", "半糖冰茶", "海盐电台", "牛奶面包"][index % 4],
+      text: ["skyline", "海盐", "好听", "超长高频词条用于检查截断"][index % 4],
+    };
+    const timestamp = start + Math.floor((now - start) * (index / size) ** 0.7);
+    while (start + minute * 60_000 <= timestamp) {
+      updateScopedOnline(states, [
+        { roomId: 6, count: Math.round(2400 + minute * 26 + Math.sin(minute / 2) * 300) },
+        { roomId: 7, count: Math.round(900 + Math.cos(minute / 3) * 250) },
+      ], start + minute++ * 60_000);
+    }
+    let event: StatsMessage;
+    if (slot === 0) {
+      event = { ...message, kind: "guard", guardLevel: ([3, 2, 1] as const)[index % 3] };
+    } else if (slot <= 2) {
+      event = { ...message, kind: "super_chat", superChatPrice: slot * 100 };
+    } else if (slot <= 5) {
+      event = { ...message, kind: "gift", giftName: slot === 3 ? "小花花" : "人气票", giftCount: slot };
+    } else {
+      event = { ...message, kind: "danmaku" };
+    }
+    appendScopedStats(states, [event], timestamp);
+    history.push({ ...message, kind: event.kind, timestamp });
+  }
+  return { history, snapshots: buildScopedStatsSnapshots(states, now) };
+}
 
-const PREVIEW_STATS: ScopedStatsSnapshots = {
-  all: {
-    startedAt: 1,
-    updatedAt: 2,
-    totalMessages: 100,
-    lastMinuteMessages: 24,
-    lastFiveMinuteMessages: 80,
-    messagesPerMinute: 24,
-    kindCounts: { danmaku: 70, super_chat: 10, gift: 15, guard: 5 },
-    topUsers: [
-      { user: "用于检查截断的超长用户名_Official", count: 18 },
-    ],
-    topWords: [{ word: "超长高频词条用于检查截断", count: 12 }],
-  },
-  byRoom: {
-    6: {
-      startedAt: 1,
-      updatedAt: 2,
-      totalMessages: 60,
-      lastMinuteMessages: 16,
-      lastFiveMinuteMessages: 48,
-      messagesPerMinute: 16,
-      kindCounts: { danmaku: 42, super_chat: 6, gift: 9, guard: 3 },
-      topUsers: [{ user: "房间甲活跃观众", count: 11 }],
-      topWords: [{ word: "主播甲高频词", count: 7 }],
-    },
-    7: {
-      startedAt: 1,
-      updatedAt: 2,
-      totalMessages: 40,
-      lastMinuteMessages: 8,
-      lastFiveMinuteMessages: 32,
-      messagesPerMinute: 8,
-      kindCounts: { danmaku: 28, super_chat: 4, gift: 6, guard: 2 },
-      topUsers: [{ user: "房间乙活跃观众", count: 9 }],
-      topWords: [{ word: "主播乙高频词", count: 5 }],
-    },
-  },
-};
+const { snapshots: PREVIEW_ROOM_FILTER_STATS, history: ROOM_STATS_HISTORY } = previewStats(9);
+const { snapshots: PREVIEW_STATS, history: STATS_HISTORY } = previewStats(100);
 
 type OverlayFixture = {
   horizontalItems?: DanmakuItem[];
@@ -367,7 +330,7 @@ const FIXTURES: Record<OverlayScenarioId, OverlayFixture> = {
     statsSnapshots: EMPTY_STATS,
   },
   "overlay-stats-filled": {
-    historyMessages: [],
+    historyMessages: STATS_HISTORY,
     mockActive: null,
     narrow: false,
     roomSources: PREVIEW_ROOM_SOURCES,
@@ -376,7 +339,7 @@ const FIXTURES: Record<OverlayScenarioId, OverlayFixture> = {
     statsSnapshots: PREVIEW_STATS,
   },
   "overlay-stats-room-filter": {
-    historyMessages: PREVIEW_ROOM_FILTER_HISTORY,
+    historyMessages: ROOM_STATS_HISTORY,
     mockActive: null,
     narrow: false,
     roomSources: PREVIEW_ROOM_SOURCES,
@@ -396,7 +359,7 @@ const FIXTURES: Record<OverlayScenarioId, OverlayFixture> = {
     statsSnapshots: PREVIEW_STATS,
   },
   "overlay-narrow-stats": {
-    historyMessages: PREVIEW_HISTORY,
+    historyMessages: STATS_HISTORY,
     mockActive: false,
     narrow: true,
     roomSources: PREVIEW_ROOM_SOURCES,
@@ -480,8 +443,8 @@ export function OverlayScenarioPreview({
   const [showHistory, setShowHistory] = useState(fixture.showHistory);
   const [showStats, setShowStats] = useState(fixture.showStats);
   const [mockActive, setMockActive] = useState(fixture.mockActive ?? false);
-  const [rate, setRate] = useState(50);
-  const [kinds, setKinds] = useState(MOCK_KINDS);
+  const [showMock, setShowMock] = useState(fixture.mockActive !== null && !fixture.showHistory && !fixture.showStats);
+  const [settings, setSettings] = useState(initialMock.settings);
   const theme =
     scenarioId === "overlay-theme-light" ||
     scenarioId === "overlay-vertical-long"
@@ -492,6 +455,7 @@ export function OverlayScenarioPreview({
     scenarioId === "overlay-theme-light";
 
   function toggleHistory() {
+    setShowMock(false);
     setShowHistory((current) => {
       const next = !current;
       if (next) setShowStats(false);
@@ -500,6 +464,7 @@ export function OverlayScenarioPreview({
   }
 
   function toggleStats() {
+    setShowMock(false);
     setShowStats((current) => {
       const next = !current;
       if (next) setShowHistory(false);
@@ -511,14 +476,11 @@ export function OverlayScenarioPreview({
     fixture.mockActive === null
       ? null
       : {
-          active: mockActive,
-          kinds,
-          onKindsChange: setKinds,
-          onRateChange: setRate,
-          onStart: () => setMockActive(true),
-          onStop: () => setMockActive(false),
-          rate,
-          totalGenerated: fixture.mockActive ? 1248 : 0,
+          state: { ...initialMock, active: mockActive, settings, totalGenerated: fixture.mockActive ? 1248 : 0 },
+          onAction: action => {
+            if (action === "start" || action === "stop") setMockActive(action === "start");
+            if (typeof action === "object" && "settings" in action) setSettings(action.settings);
+          },
         };
 
   return (
@@ -587,10 +549,12 @@ export function OverlayScenarioPreview({
             historyInitialQuery={fixture.historyInitialQuery}
             historyMessages={fixture.historyMessages}
             mock={mock}
+            showMock={showMock}
             onDragStart={() => undefined}
             onExit={() => undefined}
             onResizeStart={() => undefined}
             onShowMock={() => {
+              setShowMock(current => !current);
               setShowHistory(false);
               setShowStats(false);
             }}

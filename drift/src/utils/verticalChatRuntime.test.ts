@@ -4,8 +4,9 @@ import {
   VERTICAL_QUEUE_HARD_LIMIT,
   VERTICAL_REALTIME_NORMAL_LIMIT,
   enqueueVerticalMessages,
+  expireVerticalMessages,
   takeVerticalMessages,
-  verticalFlushLimit,
+  verticalIntervalMs,
   verticalSpeedMultiplier,
 } from "./verticalChatRuntime";
 
@@ -70,30 +71,50 @@ describe("vertical FIFO", () => {
     expect(queue[queue.length - 1]?.id).toBe("latest");
   });
 
-  it.each([
-    [1_999, 1],
-    [2_000, 2],
-    [10_000, 4],
-    [30_000, 8],
-  ] as const)("maps oldest wait %ims to %ix", (wait, expected) => {
-    const now = 40_000;
-    const queuedAt = now - wait;
-    expect(verticalSpeedMultiplier([message("m", { queuedAt })], now)).toBe(expected);
+  it("expires only stale ordinary rows, preserving protected FIFO at the boundary", () => {
+    const queue = [
+      message("old"), message("self", { isSelf: true }), message("highlight", { highlighted: true }),
+      message("follow", { followedUser: true }), message("sc", { kind: "super_chat" }),
+      message("gift", { kind: "gift" }), message("guard", { kind: "guard" }),
+      message("fresh", { queuedAt: 1001 }),
+    ];
+    expect(expireVerticalMessages(queue, 3999)).toBe(0);
+    expect(expireVerticalMessages(queue, 4000)).toBe(2);
+    expect(queue.map(row => row.id)).toEqual(["self", "follow", "sc", "gift", "guard", "fresh"]);
+    expect(expireVerticalMessages(queue, 4000)).toBe(0);
+  });
+
+  const pace = {
+    density: "medium", policy: "complete", waitingMs: 0, backlog: 16,
+    arrivalsPerSecond: 0, visibleRows: 20, previous: 1, elapsedMs: 200,
+  } as const;
+
+  it("smoothly tracks inflow and readable space without jumping to the cap", () => {
+    const burst = { ...pace, arrivalsPerSecond: 12 };
+    const accelerated = verticalSpeedMultiplier(burst);
+    expect(accelerated).toBeGreaterThan(verticalSpeedMultiplier(pace));
+    expect(accelerated).toBeGreaterThan(verticalSpeedMultiplier({ ...burst, visibleRows: 2 }));
+    expect(verticalSpeedMultiplier({ ...burst, elapsedMs: 0 })).toBe(1);
+    const slow = verticalSpeedMultiplier({ ...pace, previous: accelerated, backlog: 1 });
+    expect(slow).toBeGreaterThan(1);
+    expect(slow).toBeLessThan(accelerated);
+    expect(verticalSpeedMultiplier({ ...pace, previous: accelerated, backlog: 0 })).toBe(1);
+    expect(verticalSpeedMultiplier({ ...pace, previous: 8, waitingMs: 60_000 })).toBe(8);
+  });
+
+  it("limits realtime acceleration to late arrivals and caps it at 4x", () => {
+    const realtime = { ...pace, policy: "realtime", backlog: 200 } as const;
+    expect(verticalSpeedMultiplier({ ...realtime, waitingMs: 1000 })).toBe(1);
+    expect(verticalSpeedMultiplier({ ...realtime, waitingMs: 2100 })).toBeGreaterThan(1);
+    expect(verticalSpeedMultiplier({ ...realtime, waitingMs: 30_000, previous: 4 })).toBe(4);
   });
 
   it.each([
-    ["low", 1],
-    ["medium", 2],
-    ["high", 4],
-  ] as const)("uses %s density base %i", (density, base) => {
-    expect(verticalFlushLimit(density, "realtime", [], 10_000)).toBe(base);
-    expect(
-      verticalFlushLimit(
-        density,
-        "complete",
-        [message("old", { queuedAt: -20_000 })],
-        10_000,
-      ),
-    ).toBe(base * 8);
+    ["low", 500],
+    ["medium", 250],
+    ["high", 125],
+  ] as const)("uses %s density interval %i", (density, base) => {
+    expect(verticalIntervalMs(density, 1)).toBe(base);
+    expect(verticalIntervalMs(density, 8)).toBe(Math.ceil(base / 8));
   });
 });

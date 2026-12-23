@@ -24,10 +24,9 @@ function parseVerticalFlowStatus(payload: unknown): VerticalFlowStatus | null {
     typeof status.active !== "boolean" ||
     (status.policy !== "realtime" && status.policy !== "complete") ||
     !isNonnegativeInteger(status.backlog) ||
-    (status.speedMultiplier !== 1 &&
-      status.speedMultiplier !== 2 &&
-      status.speedMultiplier !== 4 &&
-      status.speedMultiplier !== 8) ||
+    typeof status.speedMultiplier !== "number" ||
+    !Number.isFinite(status.speedMultiplier) ||
+    status.speedMultiplier < 1 || status.speedMultiplier > 8 ||
     !isNonnegativeInteger(status.droppedTotal)
   ) {
     return null;

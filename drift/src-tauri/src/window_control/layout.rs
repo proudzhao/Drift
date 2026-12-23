@@ -1,5 +1,10 @@
-use std::fs;
+mod placement;
+#[cfg(test)]
+mod tests;
 
+use std::{fs, sync::Mutex};
+
+use placement::{place, Screen};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 
@@ -10,19 +15,60 @@ const CONTROL_MIN_WINDOW_WIDTH: u32 = 440;
 const CONTROL_MIN_WINDOW_HEIGHT: u32 = 420;
 const CONTROL_WINDOW_MARGIN: i32 = 32;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Flow {
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowLayout {
     pub x: i32,
     pub y: i32,
     pub width: u32,
     pub height: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    screen: Option<Screen>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct WindowLayouts {
-    main: Option<WindowLayout>,
+    horizontal: Option<WindowLayout>,
+    vertical: Option<WindowLayout>,
     control: Option<WindowLayout>,
+}
+
+impl WindowLayouts {
+    fn slot(&mut self, flow: Flow) -> &mut Option<WindowLayout> {
+        match flow {
+            Flow::Horizontal => &mut self.horizontal,
+            Flow::Vertical => &mut self.vertical,
+        }
+    }
+}
+
+#[derive(Default)]
+struct LayoutState {
+    active: Option<Flow>,
+    layouts: WindowLayouts,
+}
+
+impl LayoutState {
+    fn store(&mut self, label: &str, layout: &WindowLayout) -> Result<bool, String> {
+        let target = match (label, self.active) {
+            ("main", Some(flow)) => self.layouts.slot(flow),
+            ("main", None) => return Ok(false),
+            ("control", _) => &mut self.layouts.control,
+            _ => return Err(format!("unsupported window layout label: {label}")),
+        };
+        if target.as_ref() == Some(layout) {
+            return Ok(false);
+        }
+        *target = Some(layout.clone());
+        Ok(true)
+    }
 }
 
 pub fn save_window_layout(app: AppHandle) -> Result<WindowLayout, String> {
@@ -31,9 +77,14 @@ pub fn save_window_layout(app: AppHandle) -> Result<WindowLayout, String> {
 
 pub fn save_window_layout_for_label(app: &AppHandle, label: &str) -> Result<WindowLayout, String> {
     let layout = current_window_layout(app, label)?;
-    let mut layouts = read_window_layouts(app)?.unwrap_or_default();
-    set_stored_window_layout(&mut layouts, label, layout.clone())?;
-    write_window_layouts(app, &layouts)?;
+    let Some(state) = app.try_state::<Mutex<LayoutState>>() else {
+        return Ok(layout);
+    };
+    let mut state = state.lock().map_err(|error| error.to_string())?;
+    if !state.store(label, &layout)? {
+        return Ok(layout);
+    }
+    write_window_layouts(app, &state.layouts)?;
     tracing::info!(
         target: "drift::window",
         label = label,
@@ -47,12 +98,21 @@ pub fn save_window_layout_for_label(app: &AppHandle, label: &str) -> Result<Wind
 }
 
 pub fn load_window_layout(app: AppHandle) -> Result<Option<WindowLayout>, String> {
-    Ok(read_window_layouts(&app)?.and_then(|layout| layout.main))
+    let state = app.state::<Mutex<LayoutState>>();
+    let mut state = state.lock().map_err(|error| error.to_string())?;
+    Ok(state
+        .active
+        .and_then(|flow| state.layouts.slot(flow).clone()))
 }
 
-pub(super) fn restore_window_layout(app: &AppHandle) {
-    let layouts = match read_window_layouts(app) {
-        Ok(layout) => layout.unwrap_or_default(),
+pub(super) fn restore_window_layout(app: &AppHandle, message_flow: &str) {
+    let flow = if message_flow == "vertical" {
+        Flow::Vertical
+    } else {
+        Flow::Horizontal
+    };
+    let layouts = match read_window_layouts(app, flow) {
+        Ok(layouts) => layouts,
         Err(error) => {
             tracing::warn!(
                 target: "drift::window",
@@ -63,15 +123,78 @@ pub(super) fn restore_window_layout(app: &AppHandle) {
         }
     };
 
-    if let Some(layout) = layouts.main {
-        restore_window_layout_for_label(app, "main", &layout);
+    let control = layouts.control.clone();
+    app.manage(Mutex::new(LayoutState {
+        active: None,
+        layouts,
+    }));
+    if let Err(error) = switch_layout(app, flow) {
+        tracing::warn!(target: "drift::window", %error, "failed to restore overlay layout");
     }
 
-    if let Some(layout) = layouts.control {
+    if let Some(layout) = control {
         restore_window_layout_for_label(app, "control", &layout);
     } else {
         position_control_window_below_overlay(app);
     }
+}
+
+pub(super) fn switch_layout(app: &AppHandle, flow: Flow) -> Result<(), String> {
+    let state = app.state::<Mutex<LayoutState>>();
+    let (previous, saved) = {
+        let mut state = state.lock().map_err(|error| error.to_string())?;
+        if state.active == Some(flow) {
+            return Ok(());
+        }
+        (state.active.take(), state.layouts.slot(flow).clone())
+    };
+    let result = apply_overlay_layout(app, flow, saved.as_ref());
+    let mut state = state.lock().map_err(|error| error.to_string())?;
+    match result {
+        Ok(target) => {
+            state.active = Some(flow);
+            state.store("main", &target)?;
+            write_window_layouts(app, &state.layouts)
+        }
+        Err(error) => {
+            state.active = previous;
+            Err(error)
+        }
+    }
+}
+
+fn apply_overlay_layout(
+    app: &AppHandle,
+    flow: Flow,
+    saved: Option<&WindowLayout>,
+) -> Result<WindowLayout, String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("main window not found")?;
+    let screens: Vec<_> = window
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(Screen::from)
+        .collect();
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let fallback = monitor
+        .as_ref()
+        .map(Screen::from)
+        .or_else(|| screens.first().cloned())
+        .ok_or("no monitor available")?;
+    let target = place(flow, saved, &screens, &fallback);
+    window
+        .set_position(PhysicalPosition::new(target.x, target.y))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_size(PhysicalSize::new(target.width, target.height))
+        .map_err(|error| error.to_string())?;
+    Ok(target)
 }
 
 fn restore_window_layout_for_label(app: &AppHandle, label: &str, layout: &WindowLayout) {
@@ -167,36 +290,51 @@ fn current_window_layout(app: &AppHandle, label: &str) -> Result<WindowLayout, S
         .ok_or_else(|| format!("window not found: {}", label))?;
     let position = window.outer_position().map_err(|error| error.to_string())?;
     let size = window.outer_size().map_err(|error| error.to_string())?;
+    let screen = if label == "main" {
+        window
+            .current_monitor()
+            .ok()
+            .flatten()
+            .as_ref()
+            .map(Screen::from)
+    } else {
+        None
+    };
 
     Ok(WindowLayout {
         x: position.x,
         y: position.y,
         width: size.width.max(min_window_width(label)),
         height: size.height.max(min_window_height(label)),
+        screen,
     })
 }
 
-fn read_window_layouts(app: &AppHandle) -> Result<Option<WindowLayouts>, String> {
+fn read_window_layouts(app: &AppHandle, flow: Flow) -> Result<WindowLayouts, String> {
     let path = window_layout_path(app)?;
     if !path.exists() {
-        return Ok(None);
+        return Ok(WindowLayouts::default());
     }
 
     let content = fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    let value: serde_json::Value =
-        serde_json::from_str(&content).map_err(|error| error.to_string())?;
+    parse_layouts(&content, flow)
+}
 
-    if value.get("main").is_some() || value.get("control").is_some() {
-        serde_json::from_value(value)
-            .map(Some)
-            .map_err(|error| error.to_string())
-    } else {
-        let main = serde_json::from_value(value).map_err(|error| error.to_string())?;
-        Ok(Some(WindowLayouts {
-            main: Some(main),
-            control: None,
-        }))
+fn parse_layouts(content: &str, flow: Flow) -> Result<WindowLayouts, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(content).map_err(|error| error.to_string())?;
+    let mut layouts: WindowLayouts =
+        serde_json::from_value(value.clone()).map_err(|error| error.to_string())?;
+    if layouts.horizontal.is_none() && layouts.vertical.is_none() {
+        let legacy = value
+            .get("main")
+            .or_else(|| value.get("width").map(|_| &value));
+        if let Some(rect) = legacy {
+            *layouts.slot(flow) =
+                serde_json::from_value(rect.clone()).map_err(|error| error.to_string())?;
+        }
     }
+    Ok(layouts)
 }
 
 fn write_window_layouts(app: &AppHandle, layout: &WindowLayouts) -> Result<(), String> {
@@ -207,19 +345,6 @@ fn write_window_layouts(app: &AppHandle, layout: &WindowLayouts) -> Result<(), S
 
     let content = serde_json::to_string_pretty(layout).map_err(|error| error.to_string())?;
     fs::write(path, content).map_err(|error| error.to_string())
-}
-
-fn set_stored_window_layout(
-    layouts: &mut WindowLayouts,
-    label: &str,
-    layout: WindowLayout,
-) -> Result<(), String> {
-    match label {
-        "main" => layouts.main = Some(layout),
-        "control" => layouts.control = Some(layout),
-        _ => return Err(format!("unsupported window layout label: {}", label)),
-    }
-    Ok(())
 }
 
 fn min_window_width(label: &str) -> u32 {

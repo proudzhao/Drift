@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import { initialMock } from "../data/mockDanmaku";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -131,14 +132,7 @@ test("renders only the selected drawer and restores mock from narrow rail", asyn
   const user = userEvent.setup();
   const viewProps = props({
     mock: {
-      active: false,
-      rate: 50,
-      totalGenerated: 0,
-      onStart: vi.fn(),
-      onStop: vi.fn(),
-      onRateChange: vi.fn(),
-      kinds: ["danmaku"],
-      onKindsChange: vi.fn(),
+      state: initialMock, onAction: vi.fn(),
     },
     showHistory: true,
   });
@@ -163,14 +157,7 @@ test("uses icons with Chinese accessible names in the narrow mode rail", () => {
     <OverlayEditWorkspace
       {...props({
         mock: {
-          active: false,
-          rate: 50,
-          totalGenerated: 0,
-          onStart: vi.fn(),
-          onStop: vi.fn(),
-          onRateChange: vi.fn(),
-          kinds: ["danmaku"],
-          onKindsChange: vi.fn(),
+          state: initialMock, onAction: vi.fn(),
         },
         showStats: true,
       })}
@@ -178,7 +165,8 @@ test("uses icons with Chinese accessible names in the narrow mode rail", () => {
   );
 
   const rail = screen.getByRole("navigation", { name: "窄屏工作台模式" });
-  expect(rail.querySelectorAll("svg")).toHaveLength(4);
+  expect(rail.querySelectorAll("svg")).toHaveLength(5);
+  expect(screen.getByRole("button", { name: "显示渲染性能" })).toBeVisible();
   expect(screen.getByRole("button", { name: "显示 Mock 控制" })).toBeVisible();
   expect(screen.getByRole("button", { name: "显示弹幕历史" })).toHaveAttribute(
     "aria-pressed",
@@ -196,14 +184,7 @@ test("uses shared tokens for edit workspace chrome without light-only branches",
     <OverlayEditWorkspace
       {...props({
         mock: {
-          active: true,
-          rate: 50,
-          totalGenerated: 3,
-          onStart: vi.fn(),
-          onStop: vi.fn(),
-          onRateChange: vi.fn(),
-          kinds: ["danmaku"],
-          onKindsChange: vi.fn(),
+          state: { ...initialMock, active: true, totalGenerated: 3 }, onAction: vi.fn(),
         },
         showHistory: true,
       })}
@@ -216,11 +197,8 @@ test("uses shared tokens for edit workspace chrome without light-only branches",
     "bg-[var(--drift-ui-overlay-glass)]",
     "text-[var(--drift-ui-ink)]",
   );
-  expect(screen.getByLabelText("Mock 弹幕控制")).toHaveClass(
-    "drift-theme-transition",
-    "border-[var(--drift-ui-border)]",
-    "bg-[var(--drift-ui-overlay-glass)]",
-  );
+  expect(screen.queryByLabelText("Mock 弹幕控制")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Mock 运行中")).toBeVisible();
   expect(screen.getByRole("complementary", { name: "弹幕历史" })).toHaveClass(
     "drift-theme-transition",
     "border-[var(--drift-ui-border)]",
@@ -285,7 +263,8 @@ test("keeps overlay CSS scoped with the 560/559 breakpoint contract", () => {
     ".drift-overlay-workspace .overlay-mock-panel {\n    gap: 4px;\n    padding: 6px;",
   );
   expect(overlayCss).toContain('.overlay-control-dock[data-drawer-open="true"]');
-  expect(overlayCss).toContain(".overlay-covered-on-narrow");
+  expect(overlayCss).toContain('.dock-window[data-compact="true"] .overlay-control-dock button span');
+  expect(overlayCss).toContain('.dock-window[data-above="true"] { flex-direction: column-reverse; }');
   expect(overlayCss).toContain(
     ".drift-overlay-workspace .overlay-narrow-rail .drift-button:focus-visible",
   );

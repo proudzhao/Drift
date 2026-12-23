@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
+import { EditDockWindow } from "./components/EditDockWindow";
 
 const videoPreview =
   import.meta.env.DEV &&
@@ -17,7 +18,7 @@ const VideoPreview = videoPreview
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {VideoPreview ? (
+    {isTauri() && getCurrentWebviewWindow().label === "edit-dock" ? <EditDockWindow /> : VideoPreview ? (
       <React.Suspense fallback={null}>
         <VideoPreview />
       </React.Suspense>

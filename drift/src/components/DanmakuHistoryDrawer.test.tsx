@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { HistoryBuffer, HISTORY_WINDOW } from "../utils/danmakuHistory";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
@@ -179,6 +180,33 @@ test("keeps the list and reports clipboard failure", async () => {
   await user.click(screen.getByRole("button", { name: "复制 观众 A 的弹幕" }));
   expect(await screen.findByText("复制失败")).toBeVisible();
   expect(screen.getByText("今天好可爱")).toBeVisible();
+});
+
+test("renders a window, preserves the viewed row on eviction and resumes following at the bottom", () => {
+  vi.useFakeTimers();
+  try {
+    const buffer = new HistoryBuffer();
+    const row = (index: number) => ({ ...MESSAGES[0], id: String(index), text: `弹幕 ${index}` });
+    buffer.append(Array.from({ length: 10_000 }, (_, index) => row(index)));
+    const { container } = render(<DanmakuHistoryDrawer feed={buffer.subscribe} roomSources={[]} onClose={vi.fn()} />);
+    const list = container.querySelector<HTMLDivElement>(".overlay-drawer-scroll")!;
+    Object.defineProperties(list, { clientHeight: { value: 280 }, scrollHeight: { value: 560_000 } });
+    expect(list.querySelectorAll("button")).toHaveLength(HISTORY_WINDOW);
+    expect(screen.getByText("弹幕 9999")).toBeVisible();
+    fireEvent.scroll(list, { target: { scrollTop: 280_007 } });
+    expect(screen.getByText("弹幕 5000")).toBeVisible();
+    act(() => { buffer.append([row(10_000)]); vi.advanceTimersByTime(150); });
+    expect(list.scrollTop).toBe(280_007 - 56);
+    expect(screen.getByText("弹幕 5000")).toBeVisible();
+    fireEvent.scroll(list, { target: { scrollTop: 560_000 - 280 } });
+    act(() => { buffer.append([row(10_001)]); vi.advanceTimersByTime(150); });
+    expect(screen.getByText("弹幕 10001")).toBeVisible();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "弹幕 4000" } });
+    expect(screen.getByText("弹幕 4000")).toBeVisible();
+    expect(screen.getByText("1 条匹配")).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("accepts a stable initial query for development scenarios", () => {

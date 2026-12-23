@@ -1,4 +1,5 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { initialMock } from "./data/mockDanmaku";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
@@ -84,11 +85,11 @@ vi.mock("./hooks/useDanmakuRuntime", () => ({
   useDanmakuRuntime: ({ config }: { config: AppConfig }) => ({
     clearLiveMessageState: runtimeMocks.clearLiveMessageState,
     enqueueLiveBatch: runtimeMocks.enqueueLiveBatch,
-    handleMockRateChange: vi.fn(),
-    historySnapshot: [],
+    handleMockAction: vi.fn(),
+    history: [],
     items: [],
     messageFlow: config.appearance.messageFlow,
-    mock: { active: false, kinds: ["danmaku"], rate: 50, totalGenerated: 0 },
+    mock: initialMock,
     pruneVerticalItems: vi.fn(),
     removeDanmakuItem: vi.fn(),
     roomSources: [],
@@ -96,7 +97,6 @@ vi.mock("./hooks/useDanmakuRuntime", () => ({
     setShowStats: controllerMocks.setShowStats,
     showHistory: false,
     showStats: false,
-    startMockDanmaku: vi.fn(),
     statsSnapshot: {
       startedAt: 1,
       updatedAt: 1,
@@ -122,8 +122,6 @@ vi.mock("./hooks/useDanmakuRuntime", () => ({
       },
       byRoom: {},
     },
-    stopMockDanmaku: vi.fn(),
-    handleMockKindsChange: vi.fn(),
     verticalFlowStatus: {
       active: false,
       policy: config.appearance.verticalOverflowPolicy,
