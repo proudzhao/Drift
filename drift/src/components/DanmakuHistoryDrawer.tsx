@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Copy, History, X } from "lucide-react";
+import { Ban, Copy, Ellipsis, Heart, History, X } from "lucide-react";
+import type { FilterAction } from "../types/config";
+import { requestHistoryFilter, validUid } from "../utils/historyFilter";
 import { historyFrom, type HistoryFeed, type HistoryMessage, type HistoryPage } from "../utils/danmakuHistory";
 import type { RoomSourceOption } from "../types/roomSession";
-import { IconButton, Input, Select, Tooltip, TooltipProvider } from "./ui";
+import { Button, IconButton, Input, Select, Tooltip, TooltipProvider } from "./ui";
 
 const clock = new Intl.DateTimeFormat("zh-CN", { timeStyle: "medium", hour12: false });
 
@@ -26,6 +28,46 @@ type CopyFeedback = {
   status: "success" | "error";
 } | null;
 
+function HistoryActions({ user, uid, onBack }: { user: string; uid: number; onBack: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [done, setDone] = useState(false);
+
+  async function save(action: FilterAction) {
+    setSaving(true);
+    const name = action === "hide" ? "屏蔽" : "关注高亮";
+    const result = await requestHistoryFilter(uid, action).catch(() => "failed" as const);
+    setFeedback({
+      created: `已添加${name}规则。`, enabled: `已重新启用${name}规则。`, exists: `${name}规则已生效，无需重复添加。`,
+      conflict: "已有相反的 UID 规则，请先在过滤规则中停用。",
+      failed: "保存失败，请重试。", timeout: "未收到确认，请在过滤规则中核对保存结果。",
+    }[result]);
+    setDone(result !== "failed" && result !== "conflict");
+    setSaving(false);
+  }
+
+  return (
+    <section aria-label="用户过滤操作" className="col-span-full row-start-3 min-h-0 overflow-y-auto py-1 text-xs"
+      onKeyDown={event => {
+        if (event.key === "Escape") { event.preventDefault(); if (!saving) onBack(); }
+      }}>
+      <div className="flex items-center gap-2">
+        <strong className="truncate">{user}</strong>
+        <span className="shrink-0 text-[var(--drift-ui-muted)]">UID {uid}</span>
+      </div>
+      <p className="my-2 leading-5 text-[var(--drift-ui-ink-soft)]">仅影响 Drift 中所有直播间的后续消息，不改变 B 站关注。已停用的同一规则将重新启用。</p>
+      <div role="status" className="mb-2">{saving ? "正在保存…" : feedback}</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button autoFocus size="sm" variant="ghost" className="mr-auto" disabled={saving} onClick={onBack}>返回历史</Button>
+        {!done && <>
+          <Button size="sm" variant="danger" disabled={saving} onClick={() => save("hide")}><Ban size={13} />屏蔽用户</Button>
+          <Button size="sm" variant="primary" disabled={saving} onClick={() => save("highlight")}><Heart size={13} />本地关注</Button>
+        </>}
+      </div>
+    </section>
+  );
+}
+
 export function DanmakuHistoryDrawer({
   active = true,
   feed,
@@ -37,6 +79,15 @@ export function DanmakuHistoryDrawer({
   const [query, setQuery] = useState(initialQuery);
   const [selectedRoomId, setSelectedRoomId] = useState<number | "all">("all");
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback>(null);
+  const [target, setTarget] = useState<{ user: string; uid: number } | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!active) setTarget(null);
+    else if (!target && trigger.current) {
+      trigger.current.focus({ preventScroll: true });
+      trigger.current = null;
+    }
+  }, [active, target]);
   const copyTimerRef = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const subscribe = useMemo(() => feed ?? historyFrom(messages).subscribe, [feed, messages]);
@@ -145,6 +196,7 @@ export function DanmakuHistoryDrawer({
         </header>
         <Input
           aria-label="搜索弹幕历史"
+          disabled={!!target}
           className="overlay-history-search border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-surface)] text-[var(--drift-ui-ink)] placeholder:text-[var(--drift-ui-muted)] focus:border-[var(--drift-ui-signal)] focus:ring-[color-mix(in_srgb,var(--drift-ui-signal)_15%,transparent)]"
           inputSize="sm"
           onChange={({ currentTarget }) => {
@@ -157,6 +209,7 @@ export function DanmakuHistoryDrawer({
         />
         <Select
           aria-label="筛选直播间"
+          disabled={!!target}
           className="border-[var(--drift-ui-border)] bg-[var(--drift-ui-overlay-surface)] text-[var(--drift-ui-ink)] focus:border-[var(--drift-ui-signal)] focus:ring-[color-mix(in_srgb,var(--drift-ui-signal)_15%,transparent)]"
           onChange={(event) => {
             resetPosition(query);
@@ -178,7 +231,7 @@ export function DanmakuHistoryDrawer({
         </Select>
         <div className="overlay-drawer-scroll min-h-0 overflow-y-auto [scrollbar-color:var(--drift-ui-overlay-scrollbar)_transparent] [scrollbar-width:thin]"
           ref={listRef}
-          style={{ overflowAnchor: "none" }}
+          style={{ overflowAnchor: "none", gridRow: 3, visibility: target ? "hidden" : undefined }}
           onScroll={({ currentTarget }) => onScroll(currentTarget)}>
           <div aria-hidden style={{ height: page.offset * ROW_HEIGHT }} />
           {page.total === 0 ? (
@@ -187,10 +240,10 @@ export function DanmakuHistoryDrawer({
             </p>
           ) : (
             page.messages.map((msg) => (
+              <div key={msg.id} className="flex min-w-0 items-center" style={{ height: ROW_HEIGHT }}>
               <button
                 aria-label={`复制 ${msg.user} 的弹幕`}
                 className="drift-theme-transition overlay-history-row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-1.5 border-0 border-b border-[var(--drift-ui-overlay-divider)] bg-transparent px-1 py-[7px] text-left text-inherit hover:bg-[var(--drift-ui-overlay-row-hover)]"
-                key={msg.id}
                 style={{ height: ROW_HEIGHT, boxSizing: "border-box" }}
                 onClick={() => void copyMessage(msg)}
                 type="button"
@@ -220,10 +273,18 @@ export function DanmakuHistoryDrawer({
                   </span>
                 ) : <Copy aria-hidden size={14} className="text-[var(--drift-ui-muted)]" />}
               </button>
+              {validUid(msg.senderUid) && <IconButton size="sm" variant="ghost" className="shrink-0 text-[var(--drift-ui-muted)]"
+                aria-label={`管理 ${msg.user} 的过滤规则`} title="屏蔽或本地关注" onClick={event => {
+                  if (!validUid(msg.senderUid)) return;
+                  trigger.current = event.currentTarget;
+                  setTarget({ user: msg.user, uid: msg.senderUid });
+                }}><Ellipsis size={15} /></IconButton>}
+              </div>
             ))
           )}
           <div aria-hidden style={{ height: (page.total - page.offset - page.messages.length) * ROW_HEIGHT }} />
         </div>
+        {target && <HistoryActions {...target} onBack={() => setTarget(null)} />}
       </aside>
     </TooltipProvider>
   );

@@ -9,6 +9,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("reserves capsule padding and heart space only on ordinary live messages", () => {
+  const measure = createDanmakuMeasure();
+  const plain = measure(message, 20, true, false);
+  const followed = measure({ ...message, followedUser: true }, 20, false, false);
+  expect(followed.width - plain.width).toBeCloseTo(49, 0);
+  expect(followed.height).toBe(30);
+  expect(measure({ ...message, isSelf: true }, 32, false, false).height).toBe(36);
+});
+
 test("uses separate canvas fonts for the source, forced username, SC price and body and bounds the cache", () => {
   const measureText = vi.fn(() => ({ width: 32.5 }));
   vi.stubGlobal("CanvasRenderingContext2D", class {});
@@ -25,6 +34,14 @@ test("uses separate canvas fonts for the source, forced username, SC price and b
   for (let index = 0; index < 512; index++) measure({ ...message, text: String(index) }, 20, false, true);
   measure(sc, 20, false, true);
   expect(measureText).toHaveBeenCalledTimes(524);
+});
+
+test("measures text using the selected family with a system fallback", () => {
+  const context = { font: "", measureText: () => ({ width: 24 }) };
+  vi.stubGlobal("CanvasRenderingContext2D", class {});
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  createDanmakuMeasure("Test Font")(message, 20, false, false);
+  expect(context.font).toMatch(/^650 20px "Test Font", .*system-ui/);
 });
 
 test("splits gift names once, reserves icon space, and falls back without a canvas", () => {

@@ -118,7 +118,7 @@ test("renders the mixed vertical fixture through the real overlay", () => {
   ).toHaveStyle({ "--username-color": "#bd6686" });
   expect(
     container.querySelector('[data-message-id="vertical-mixed-combined"]'),
-  ).toHaveStyle({ "--username-color": "#ff6fbe" });
+  ).toHaveStyle({ "--username-color": "#ff97bc" });
   expect(
     container.querySelector('[data-message-id="vertical-mixed-gift"]'),
   ).toHaveTextContent("giftUser: 送出 小花 × 5");

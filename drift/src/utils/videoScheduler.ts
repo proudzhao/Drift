@@ -10,6 +10,7 @@ export type VideoSettings = {
   trackCount: number;
   maxItems: number;
   fontSize: number;
+  fontFamily?: string;
   duration: number;
 };
 
@@ -38,7 +39,8 @@ export class VideoScheduler {
   items: DanmakuItem[] = [];
   private pending: Pending[] = [];
   private flights = new Map<string, LiveFlight>();
-  private measure = createDanmakuMeasure();
+  private fontFamily = "system";
+  private measure = createDanmakuMeasure(this.fontFamily);
   private revision = 0;
   private cursor = 0;
   private nextAt = 0;
@@ -138,7 +140,11 @@ export class VideoScheduler {
   }
 
   advance(now: number, viewport: number, settings: VideoSettings): number {
-    const { trackCount, maxItems, fontSize, duration } = settings;
+    const { trackCount, maxItems, fontSize, fontFamily = "system", duration } = settings;
+    if (this.fontFamily !== fontFamily) {
+      this.fontFamily = fontFamily;
+      this.measure = createDanmakuMeasure(fontFamily);
+    }
     const before = this.pending.length;
     this.pending = this.pending.filter(item => item.expiresAt >= now);
     this.metrics?.drop(before - this.pending.length);
@@ -171,6 +177,7 @@ export class VideoScheduler {
       if (this.metrics?.active) this.starting.set(id, candidate.queuedAt);
       this.items = [...this.items, {
         ...message, track, videoPlacement: placement, createdAt: positionMs,
+        videoFontFamily: fontFamily,
         motion: fixed ? undefined : motion, duration: seconds, delay: 0,
       }];
       if (!fixed) {

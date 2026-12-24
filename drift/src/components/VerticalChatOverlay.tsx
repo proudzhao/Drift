@@ -2,8 +2,7 @@ import type { CSSProperties } from "react";
 import { useVerticalChatMotion } from "../hooks/useVerticalChatMotion";
 import { DEFAULT_VERTICAL_PANEL, type VerticalPanelConfig } from "../types/config";
 import type { VerticalChatItem } from "../types/danmaku";
-import { resolveUsernameColor } from "../utils/usernameColor";
-import { DanmakuMessageContent } from "./DanmakuMessageContent";
+import { DanmakuMessageContent, messageColors } from "./DanmakuMessageContent";
 
 type VerticalChatOverlayProps = {
   panel?: VerticalPanelConfig;
@@ -58,7 +57,7 @@ export function VerticalChatOverlay({
               key={item.id}
               style={
                 {
-                  "--username-color": resolveUsernameColor(item),
+                  ...messageColors(item),
                   ...(item.kind === "super_chat"
                     ? {
                         "--super-chat-color":

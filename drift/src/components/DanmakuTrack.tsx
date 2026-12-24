@@ -1,8 +1,8 @@
 import { memo, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { DanmakuItem } from "../types/danmaku";
 import { TRACK_HEIGHT } from "../utils/danmakuRuntime";
-import { resolveUsernameColor } from "../utils/usernameColor";
-import { DanmakuMessageContent } from "./DanmakuMessageContent";
+import { danmakuFont } from "../utils/danmakuAppearance";
+import { DanmakuMessageContent, messageColors } from "./DanmakuMessageContent";
 
 type DanmakuTrackProps = {
   item: DanmakuItem;
@@ -67,10 +67,11 @@ export const DanmakuTrack = memo(function DanmakuTrack({
     "--drift-shift"?: string;
   } = {
     ...positionStyle,
+    ...(item.videoFontFamily ? { fontFamily: danmakuFont(item.videoFontFamily) } : {}),
     ...(motion ? { display: "inline-flex", left: motion.startX, "--drift-shift": `${-motion.distance}px` } : {}),
     animationDuration: `${item.duration}s`,
     animationDelay: `${item.delay}s`,
-    "--username-color": resolveUsernameColor(item),
+    ...messageColors(item),
     ...(isSuperChat ? { "--super-chat-color": superChatColor } : {}),
   };
 

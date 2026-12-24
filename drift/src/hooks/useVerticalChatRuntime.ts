@@ -68,6 +68,7 @@ function toVerticalChatItem(
     entrance: interval < 80 ? "none" : interval < 200 ? "subtle" : "full",
     followedUser: message.followedUser,
     highlighted: message.highlighted,
+    highlight: message.highlight,
     isSelf: message.isSelf,
     superChatPrice: message.superChatPrice,
     superChatDuration: message.superChatDuration,

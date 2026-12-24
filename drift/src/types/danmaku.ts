@@ -23,6 +23,14 @@ type GiftFields = {
   giftCount?: number;
 };
 
+export type HighlightRange = { start: number; end: number; color: string };
+
+export type MessageHighlight = {
+  color?: string;
+  followColor?: string;
+  ranges?: HighlightRange[];
+};
+
 export type DisplayMessageItem = GiftFields & {
   textColor?: string;
   id: string;
@@ -35,6 +43,7 @@ export type DisplayMessageItem = GiftFields & {
   currentRoomFanMedalLevel?: number;
   followedUser?: boolean;
   highlighted?: boolean;
+  highlight?: MessageHighlight;
   isSelf?: boolean;
   superChatPrice?: number;
   superChatDuration?: number;
@@ -54,6 +63,7 @@ export type DanmakuItem = DisplayMessageItem & {
   liveTop?: number;
   sourceSessionId?: string;
   videoPlacement?: "top" | "bottom" | "reverse";
+  videoFontFamily?: string;
   track: number;
   duration: number;
   delay: number;
@@ -89,6 +99,7 @@ export type QueuedLiveMessage = LiveMessage & {
   attempts: number;
   followedUser?: boolean;
   highlighted?: boolean;
+  highlight?: MessageHighlight;
   queuedAt: number;
   sourceLabel?: string;
   sourceColorIndex?: number;

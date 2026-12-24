@@ -56,12 +56,38 @@ impl Default for DanmakuRecordingStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ConnectionEvent {
+    Connected,
+    Disconnected,
+    Interrupted,
+    Reconnected,
+    ReconnectStopped,
+}
+
+impl ConnectionEvent {
+    fn text(self) -> &'static str {
+        match self {
+            Self::Connected => "已连接直播间",
+            Self::Disconnected => "已断开直播间连接",
+            Self::Interrupted => "连接中断，正在自动重连",
+            Self::Reconnected => "已自动重连",
+            Self::ReconnectStopped => "已停止自动重连",
+        }
+    }
+}
+
+pub(super) enum RecordContent {
+    Messages(Vec<LiveMessage>),
+    Connection(ConnectionEvent),
+}
+
 struct RecordBatch {
     epoch: u64,
     room_id: u64,
     anchor_name: Option<String>,
     at: DateTime<Local>,
-    messages: Vec<LiveMessage>,
+    content: RecordContent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,7 +248,7 @@ impl DanmakuRecorder {
         room_id: u64,
         anchor_name: Option<&str>,
         at: DateTime<Local>,
-        messages: Vec<LiveMessage>,
+        content: RecordContent,
     ) -> Result<TryRecordOutcome, String> {
         let mut inner = self.inner.lock().map_err(|error| error.to_string())?;
         if !inner.state.enabled || inner.state.state == DanmakuRecordingState::Error {
@@ -238,7 +264,7 @@ impl DanmakuRecorder {
             room_id,
             anchor_name: anchor_name.map(str::to_owned),
             at,
-            messages,
+            content,
         };
         let result = match inner.sender.as_ref() {
             Some(sender) => sender.try_send(batch),
@@ -276,20 +302,20 @@ impl DanmakuRecorder {
         at: DateTime<Local>,
         messages: Vec<LiveMessage>,
     ) -> bool {
-        self.try_record_outcome(room_id, anchor_name, at, messages)
+        self.try_record_outcome(room_id, anchor_name, at, RecordContent::Messages(messages))
             .map(|outcome| outcome.accepted)
             .unwrap_or(false)
     }
 
-    pub(crate) fn try_record(
+    pub(super) fn try_record(
         &self,
         app: &AppHandle,
         room_id: u64,
         anchor_name: Option<&str>,
         at: DateTime<Local>,
-        messages: Vec<LiveMessage>,
+        content: RecordContent,
     ) -> bool {
-        match self.try_record_outcome(room_id, anchor_name, at, messages) {
+        match self.try_record_outcome(room_id, anchor_name, at, content) {
             Ok(outcome) => {
                 if let Some(status) = outcome.status_change {
                     emit_recording_status(app, &status);
@@ -391,11 +417,11 @@ impl DanmakuRecorder {
         let previous_status = previous_state.status();
 
         match writer
-            .write_batch(
+            .write_content(
                 batch.room_id,
                 batch.anchor_name.as_deref(),
                 batch.at,
-                &batch.messages,
+                batch.content,
             )
             .await
         {
@@ -718,12 +744,29 @@ impl RecordingWriter {
             .map(|(room_id, _)| *room_id)
     }
 
-    pub(crate) async fn write_batch(
+    #[cfg(test)]
+    async fn write_batch(
         &mut self,
         room_id: u64,
         anchor_name: Option<&str>,
         at: DateTime<Local>,
         messages: &[LiveMessage],
+    ) -> std::io::Result<String> {
+        self.write_content(
+            room_id,
+            anchor_name,
+            at,
+            RecordContent::Messages(messages.to_vec()),
+        )
+        .await
+    }
+
+    async fn write_content(
+        &mut self,
+        room_id: u64,
+        anchor_name: Option<&str>,
+        at: DateTime<Local>,
+        entry: RecordContent,
     ) -> std::io::Result<String> {
         let date = at.format("%Y-%m-%d").to_string();
         let anchor_name = sanitize_anchor_name(anchor_name);
@@ -771,10 +814,15 @@ impl RecordingWriter {
             );
         }
 
-        let mut content = String::new();
-        for message in messages {
-            content.push_str(&format_message_line(message, at));
-        }
+        let content = match entry {
+            RecordContent::Messages(messages) => messages
+                .iter()
+                .map(|message| format_message_line(message, at))
+                .collect::<String>(),
+            RecordContent::Connection(event) => {
+                format!("[{}] [系统] {}\n", at.format("%H:%M:%S"), event.text())
+            }
+        };
 
         let active_file = self
             .active_files
@@ -800,8 +848,8 @@ mod tests {
 
     use super::{
         format_message_line, preserve_event_batch, record_file_name, recording_error_message,
-        sanitize_anchor_name, DanmakuRecorder, DanmakuRecordingState, DanmakuRecordingStatus,
-        RecordBatch, RecordingWriter, WorkerBatchOutcome,
+        sanitize_anchor_name, ConnectionEvent, DanmakuRecorder, DanmakuRecordingState,
+        DanmakuRecordingStatus, RecordBatch, RecordContent, RecordingWriter, WorkerBatchOutcome,
     };
     use crate::bilibili::sc_dedup::SuperChatDedupWindow;
     use crate::bilibili::types::{LiveMessage, LiveMessageKind};
@@ -875,6 +923,76 @@ mod tests {
                 panic!("expected batch write, got error: {error}")
             }
         }
+    }
+
+    #[tokio::test]
+    async fn connection_markers_share_the_room_file_even_without_messages() {
+        let temp = tempdir().unwrap();
+        let (sender, mut receiver) = mpsc::channel(8);
+        let recorder = DanmakuRecorder::with_sender(true, sender, temp.path().to_path_buf()).await;
+        let at = |hour, minute| {
+            Local
+                .with_ymd_and_hms(2026, 8, 23, hour, minute, 0)
+                .unwrap()
+        };
+        let marker = RecordContent::Connection;
+        for (room, time, content) in [
+            (6, at(14, 0), marker(ConnectionEvent::Connected)),
+            (7, at(14, 1), marker(ConnectionEvent::Connected)),
+            (
+                6,
+                at(14, 2),
+                RecordContent::Messages(vec![danmaku("张三", "你好")]),
+            ),
+            (6, at(15, 0), marker(ConnectionEvent::Disconnected)),
+            (7, at(15, 0), marker(ConnectionEvent::Disconnected)),
+            (6, at(16, 0), marker(ConnectionEvent::Connected)),
+            (6, at(16, 1), marker(ConnectionEvent::Interrupted)),
+            (6, at(16, 2), marker(ConnectionEvent::Reconnected)),
+        ] {
+            let outcome = recorder
+                .try_record_outcome(room, Some("主播"), time, content)
+                .unwrap();
+            assert!(outcome.accepted);
+        }
+        while let Ok(batch) = receiver.try_recv() {
+            expect_written_batch(&recorder, batch).await;
+        }
+        let read = |room| {
+            let name = record_file_name(room, Some("主播"), at(14, 0));
+            std::fs::read_to_string(temp.path().join(name)).unwrap()
+        };
+        assert_eq!(
+            read(6),
+            concat!(
+                "[14:00:00] [系统] 已连接直播间\n",
+                "[14:02:00] 张三：你好\n",
+                "[15:00:00] [系统] 已断开直播间连接\n",
+                "[16:00:00] [系统] 已连接直播间\n",
+                "[16:01:00] [系统] 连接中断，正在自动重连\n",
+                "[16:02:00] [系统] 已自动重连\n",
+            )
+        );
+        assert_eq!(
+            read(7),
+            "[14:01:00] [系统] 已连接直播间\n[15:00:00] [系统] 已断开直播间连接\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn disabled_recorder_ignores_connection_markers() {
+        let (sender, mut receiver) = mpsc::channel(1);
+        let recorder = DanmakuRecorder::with_sender(false, sender, PathBuf::new()).await;
+        let outcome = recorder
+            .try_record_outcome(
+                6,
+                None,
+                Local::now(),
+                RecordContent::Connection(ConnectionEvent::Connected),
+            )
+            .unwrap();
+        assert!(!outcome.accepted);
+        assert!(receiver.try_recv().is_err());
     }
 
     #[test]
@@ -1214,11 +1332,11 @@ mod tests {
         let recorded = receiver.try_recv().expect("deduplicated record batch");
         assert_eq!(recorded.room_id, room_id);
         assert_eq!(recorded.anchor_name.as_deref(), Some("示例主播"));
-        assert_eq!(recorded.messages.len(), 1);
-        assert_eq!(
-            recorded.messages[0].source_message_id.as_deref(),
-            Some("10")
-        );
+        let RecordContent::Messages(messages) = recorded.content else {
+            panic!("expected messages");
+        };
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].source_message_id.as_deref(), Some("10"));
         assert!(receiver.try_recv().is_err());
     }
 
@@ -1276,7 +1394,10 @@ mod tests {
         let queued = receiver.try_recv().expect("queued while writer lock held");
         assert_eq!(queued.room_id, 6);
         assert_eq!(queued.anchor_name.as_deref(), Some("示例主播"));
-        assert_eq!(queued.messages[0].text, "立即入队");
+        let RecordContent::Messages(messages) = queued.content else {
+            panic!("expected messages");
+        };
+        assert_eq!(messages[0].text, "立即入队");
     }
 
     #[tokio::test]

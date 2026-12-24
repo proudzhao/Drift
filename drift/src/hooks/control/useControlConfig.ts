@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { addHistoryRule, listenHistoryFilters } from "../../utils/historyFilter";
 import { invoke } from "@tauri-apps/api/core";
-import { DEFAULT_VERTICAL_PANEL } from "../../types/config";
+import { DEFAULT_APP_CONFIG, DEFAULT_VERTICAL_PANEL } from "../../types/config";
 import type {
   AppConfig,
   AppearanceConfig,
@@ -9,6 +10,7 @@ import type {
 } from "../../types/config";
 
 type UseControlConfigParams = {
+  configReady?: boolean;
   config: AppConfig;
   onConfigChange: (config: AppConfig) => void;
 };
@@ -16,6 +18,7 @@ type UseControlConfigParams = {
 export type AppConfigUpdater = (current: AppConfig) => AppConfig;
 
 export function useControlConfig({
+  configReady,
   config,
   onConfigChange,
 }: UseControlConfigParams) {
@@ -28,9 +31,10 @@ export function useControlConfig({
     onConfigChangeRef.current = onConfigChange;
   }, [config, onConfigChange]);
 
-  function saveConfig(updater: AppConfigUpdater) {
+  const saveConfig = useCallback((updater: AppConfigUpdater) => {
     const operation = saveQueueRef.current.then(async () => {
       const nextConfig = updater(latestConfigRef.current);
+      if (nextConfig === latestConfigRef.current) return;
       const savedConfig = await invoke<AppConfig>("save_app_config", {
         config: nextConfig,
       });
@@ -39,7 +43,22 @@ export function useControlConfig({
     });
     saveQueueRef.current = operation.catch(() => undefined);
     return operation;
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!configReady) return;
+    const subscription = listenHistoryFilters(async (uid, action) => {
+      let result: ReturnType<typeof addHistoryRule>["result"] = "failed";
+      await saveConfig(current => {
+        const change = addHistoryRule(current.filter.rules, uid, action);
+        result = change.result;
+        if (change.rules === current.filter.rules) return current;
+        return { ...current, filter: { ...current.filter, rules: change.rules } };
+      });
+      return result;
+    }).catch(() => undefined);
+    return () => { void subscription.then(stop => stop?.()); };
+  }, [configReady, saveConfig]);
 
   async function updateAppearance(nextAppearance: Partial<AppearanceConfig>) {
     await saveConfig((current) => ({
@@ -63,16 +82,6 @@ export function useControlConfig({
     }));
   }
 
-  async function updateFilter(nextFilter: Partial<FilterConfig>) {
-    await saveConfig((current) => ({
-      ...current,
-      filter: {
-        ...current.filter,
-        ...nextFilter,
-      },
-    }));
-  }
-
   async function updateUpdateConfig(nextUpdate: Partial<AppConfig["update"]>) {
     await saveConfig((current) => ({
       ...current,
@@ -84,7 +93,12 @@ export function useControlConfig({
   }
 
   async function saveFilterRules(rules: FilterConfig["rules"]) {
-    await updateFilter({ rules });
+    await saveConfig(current => {
+      if (JSON.stringify(current.filter.rules) !== JSON.stringify(config.filter.rules)) {
+        throw new Error("过滤规则已更新，请重试");
+      }
+      return { ...current, filter: { ...current.filter, rules } };
+    });
   }
 
   async function resetAppearance() {
@@ -96,6 +110,7 @@ export function useControlConfig({
       density: "high",
       showUsername: false,
       color: "white",
+      selfColor: DEFAULT_APP_CONFIG.appearance.selfColor,
       messageFlow: "horizontal",
       verticalOverflowPolicy: "realtime",
       ...DEFAULT_VERTICAL_PANEL,

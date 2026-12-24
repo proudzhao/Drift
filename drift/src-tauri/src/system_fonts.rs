@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use std::process::Command;
 
 #[tauri::command]
-pub fn list_system_fonts() -> Result<Vec<String>, String> {
-    platform_font_families().map(normalize_font_names)
+pub async fn list_system_fonts() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| platform_font_families().map(normalize_font_names))
+        .await
+        .map_err(|error| format!("字体枚举任务失败：{error}"))?
 }
 
 #[cfg(target_os = "macos")]
@@ -20,7 +22,7 @@ fn platform_font_families() -> Result<Vec<String>, String> {
 
 #[cfg(target_os = "windows")]
 fn platform_font_families() -> Result<Vec<String>, String> {
-    let script = r#"[System.Reflection.Assembly]::LoadWithPartialName('System.Drawing') | Out-Null; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }"#;
+    let script = r#"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }"#;
     run_command("powershell", &["-NoProfile", "-Command", script])
         .or_else(|_| run_command("powershell.exe", &["-NoProfile", "-Command", script]))
         .map(|output| output.lines().map(ToString::to_string).collect())
@@ -37,7 +39,13 @@ fn platform_font_families() -> Result<Vec<String>, String> {
 }
 
 fn run_command(program: &str, args: &[&str]) -> Result<String, String> {
-    let output = Command::new(program)
+    let mut command = Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    let output = command
         .args(args)
         .output()
         .map_err(|error| format!("字体枚举命令启动失败：{}", error))?;
@@ -63,7 +71,7 @@ fn normalize_font_names(names: Vec<String>) -> Vec<String> {
     deduped.into_values().collect()
 }
 
-fn normalize_font_name(value: &str) -> Option<String> {
+pub(crate) fn normalize_font_name(value: &str) -> Option<String> {
     let name = value
         .chars()
         .filter(|character| !character.is_control())

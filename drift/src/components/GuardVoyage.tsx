@@ -29,6 +29,7 @@ export const GuardVoyage = memo(function GuardVoyage({ message }: { message: Gua
       <div className="guard-banner">
         <div className="guard-ribbon">
           <span className="guard-user" data-followed={message.followedUser}
+            style={{ color: message.highlight?.followColor ?? message.highlight?.color }}
             data-highlighted={message.highlighted} data-self={message.isSelf}>{user}</span>
           <span className="guard-action">开通了</span>
           <strong>{name}</strong>

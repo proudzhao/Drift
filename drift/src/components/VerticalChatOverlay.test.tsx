@@ -141,7 +141,7 @@ test("uses the shared username palette without changing special-message bodies",
   });
   expect(
     container.querySelector('[data-message-id="followed"]'),
-  ).toHaveStyle({ "--username-color": "#ff6fbe" });
+  ).toHaveStyle({ "--username-color": "#ff97bc" });
   for (const id of ["sc", "gift", "guard"]) {
     expect(container.querySelector(`[data-message-id="${id}"]`)).toHaveStyle({
       "--username-color": "#c7d0d9",

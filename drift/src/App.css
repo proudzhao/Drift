@@ -109,6 +109,16 @@ button {
 }
 
 /* Runtime danmaku styles stay here: animation, CSS variables, inline emotes, and message-type effects are not Tailwind-owned. */
+.danmaku,
+.vertical-chat-message {
+  font-family: var(--danmaku-font-family, inherit);
+}
+
+.danmaku.danmaku-danmaku,
+.vertical-chat-message.vertical-chat-danmaku {
+  color: var(--danmaku-color, #fff);
+}
+
 .danmaku {
   position: absolute;
   left: calc(100% + 32px);
@@ -267,37 +277,24 @@ button {
   display: inline-block;
 }
 
-.danmaku.is-highlighted {
-  color: #dfffe8;
-  text-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.82),
-    0 0 6px rgba(52, 199, 89, 0.86),
-    0 0 12px rgba(255, 255, 255, 0.28),
-    1px 0 1px rgba(0, 0, 0, 0.68),
-    -1px 0 1px rgba(0, 0, 0, 0.68);
+.danmaku-danmaku:is(.is-highlighted, .is-followed, .is-self) {
+  padding: clamp(2px, calc(18px - .5em), .23em) .68em;
+  border-radius: 2em;
+  background: color-mix(in srgb, var(--highlight-color) 24%, #1019279c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--highlight-color) 68%, transparent);
 }
 
-.danmaku.is-followed::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: -7px;
-  width: 3px;
-  height: 1.35em;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background: #ff6fbe;
-  box-shadow: 0 0 6px rgba(255, 111, 190, 0.55);
+:is(.danmaku-danmaku, .vertical-chat-danmaku).is-followed .danmaku-user-prefix::before {
+  content: "♥︎";
+  display: inline-block;
+  width: 1.32em;
+  font-size: .83em;
+  vertical-align: .07em;
+  text-align: left;
 }
 
-.danmaku.is-followed .danmaku-user-prefix {
-  color: #ff6fbe;
+.danmaku-match {
   font-weight: 800;
-}
-
-.danmaku.is-self {
-  outline: 1.5px solid currentColor;
-  outline-offset: 2px;
 }
 
 .vertical-chat-overlay {
@@ -402,22 +399,15 @@ button {
   font-weight: 750;
 }
 
-.vertical-chat-message.is-highlighted {
-  box-shadow: inset 3px 0 0 rgba(52, 199, 89, 0.86);
+.vertical-chat-danmaku:is(.is-highlighted, .is-followed, .is-self) {
+  border-radius: 7px;
+  background: linear-gradient(95deg, color-mix(in srgb, var(--highlight-color) 24%, transparent), transparent);
+  box-shadow: inset 3px 0 var(--highlight-color);
 }
 
-.vertical-chat-message.is-followed {
-  box-shadow: inset 3px 0 0 #ff6fbe;
-}
-
-.vertical-chat-message.is-followed .danmaku-user-prefix {
-  color: #ff6fbe;
-  font-weight: 800;
-}
-
-.vertical-chat-message.is-self {
-  outline: 1.5px solid currentColor;
-  outline-offset: -2px;
+:is(.danmaku-danmaku, .vertical-chat-danmaku).is-self {
+  background: #071c212a;
+  box-shadow: inset 0 0 0 1.3px var(--self-color, #80e5da);
 }
 
 @media (prefers-reduced-motion: reduce) {

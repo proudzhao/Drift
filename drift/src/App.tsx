@@ -16,6 +16,7 @@ import { VerticalChatOverlay } from "./components/VerticalChatOverlay";
 import { GuardVoyage } from "./components/GuardVoyage";
 import { useRenderPerformance } from "./components/RenderPerformanceDrawer";
 import { RenderPerformance } from "./utils/renderPerformance";
+import { danmakuColor, danmakuFont } from "./utils/danmakuAppearance";
 import {
   OverlayEditWorkspace,
   type OverlayResizeDirection,
@@ -159,6 +160,7 @@ function App() {
       trackCount: videoTrackCount,
       maxItems: videoDensity.maxItems,
       fontSize: config.appearance.fontSize,
+      fontFamily: config.appearance.fontFamily,
       duration: config.appearance.scrollDuration,
     },
   });
@@ -423,6 +425,7 @@ function App() {
   if (windowLabel === "control") {
     return (
       <ControlPanel
+        configReady={configReady}
         config={config}
         onConfigChange={(nextConfig) => setConfig(mergeAppConfig(nextConfig))}
       />
@@ -445,6 +448,9 @@ function App() {
       style={
         {
           "--danmaku-font-size": `${config.appearance.fontSize}px`,
+          "--danmaku-font-family": danmakuFont(config.appearance.fontFamily),
+          "--danmaku-color": danmakuColor(config.appearance.color),
+          "--self-color": config.appearance.selfColor,
           "--danmaku-opacity": config.appearance.opacity,
           "--guard-height": `${guardHeight}px`,
         } as CSSProperties

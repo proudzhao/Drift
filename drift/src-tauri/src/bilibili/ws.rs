@@ -4,7 +4,7 @@ use super::errors::classify_connection_error;
 use super::filter_runtime::{FilterRuntimeOwner, FilterRuntimeState};
 use super::http;
 use super::protocol;
-use super::recording::{preserve_event_batch, DanmakuRecorder};
+use super::recording::{preserve_event_batch, ConnectionEvent, DanmakuRecorder, RecordContent};
 use super::room_manager::{
     RoomConnectionManager, RoomSessionSnapshot, RoomSessionStatus, SessionLease, TakenSessionTask,
     ROOM_SESSIONS_EVENT,
@@ -140,6 +140,55 @@ struct RequestIdentity {
 
 // ── Connection loop ──
 
+struct SessionRecording<F: FnMut(u64, Option<&str>, ConnectionEvent)> {
+    emit: F,
+    room: Option<(u64, Option<String>)>,
+    reconnecting: bool,
+}
+
+impl<F: FnMut(u64, Option<&str>, ConnectionEvent)> SessionRecording<F> {
+    fn new(emit: F) -> Self {
+        Self {
+            emit,
+            room: None,
+            reconnecting: false,
+        }
+    }
+
+    fn connected(&mut self, room_id: u64, anchor_name: Option<&str>) {
+        let event = if self.reconnecting {
+            ConnectionEvent::Reconnected
+        } else {
+            ConnectionEvent::Connected
+        };
+        self.room = Some((room_id, anchor_name.map(str::to_owned)));
+        self.reconnecting = false;
+        (self.emit)(room_id, anchor_name, event);
+    }
+
+    fn interrupted(&mut self) {
+        if let Some((room_id, anchor)) = &self.room {
+            if !self.reconnecting {
+                self.reconnecting = true;
+                (self.emit)(*room_id, anchor.as_deref(), ConnectionEvent::Interrupted);
+            }
+        }
+    }
+}
+
+impl<F: FnMut(u64, Option<&str>, ConnectionEvent)> Drop for SessionRecording<F> {
+    fn drop(&mut self) {
+        if let Some((room_id, anchor)) = &self.room {
+            let event = if self.reconnecting {
+                ConnectionEvent::ReconnectStopped
+            } else {
+                ConnectionEvent::Disconnected
+            };
+            (self.emit)(*room_id, anchor.as_deref(), event);
+        }
+    }
+}
+
 async fn run_with_reconnect(app: AppHandle, lease: SessionLease) {
     info!(
         target: "drift::bilibili",
@@ -149,11 +198,22 @@ async fn run_with_reconnect(app: AppHandle, lease: SessionLease) {
 
     let mut attempt = 0usize;
     let mut super_chat_dedup = SuperChatDedupWindow::default();
+    let mut recording = SessionRecording::new(|room_id, anchor_name, event| {
+        if app.state::<RoomConnectionManager>().is_current(&lease) {
+            app.state::<DanmakuRecorder>().try_record(
+                &app,
+                room_id,
+                anchor_name,
+                Local::now(),
+                RecordContent::Connection(event),
+            );
+        }
+    });
     loop {
         if !app.state::<RoomConnectionManager>().is_current(&lease) {
             break;
         }
-        match connect_room(app.clone(), &lease, &mut super_chat_dedup).await {
+        match connect_room(app.clone(), &lease, &mut super_chat_dedup, &mut recording).await {
             Ok(ConnectionResult::NotLive) => {
                 info!(
                     target: "drift::bilibili",
@@ -205,6 +265,7 @@ async fn run_with_reconnect(app: AppHandle, lease: SessionLease) {
                 {
                     break;
                 }
+                recording.interrupted();
                 tokio::time::sleep(delay).await;
                 if !app.state::<RoomConnectionManager>().is_current(&lease) {
                     break;
@@ -219,6 +280,7 @@ async fn connect_room(
     app: AppHandle,
     lease: &SessionLease,
     super_chat_dedup: &mut SuperChatDedupWindow,
+    recording: &mut SessionRecording<impl FnMut(u64, Option<&str>, ConnectionEvent)>,
 ) -> Result<ConnectionResult, String> {
     let requested_room_id = current_session_snapshot(&app, lease)?.requested_room_id;
     let room_init = http::fetch_room_init(requested_room_id).await?;
@@ -338,13 +400,16 @@ async fn connect_room(
         .map_err(|error| format!("认证包发送失败：{}", error))?;
 
     info!(target: "drift::bilibili.ws", room_id, "auth packet sent");
-    publish_session_status(
+    if !publish_session_status(
         &app,
         lease,
         RoomSessionStatus::Connected,
         format!("已连接直播间 {}", room_id),
         Some(room_init.live_status),
-    )?;
+    )? {
+        return Err("会话已失效".to_string());
+    }
+    recording.connected(room_id, anchor_name.as_deref());
     let mut heartbeat = tokio::time::interval(HEARTBEAT_INTERVAL);
     let mut danmaku_buffer: Vec<LiveMessage> = Vec::new();
     let mut danmaku_flush = tokio::time::interval(DANMAKU_FLUSH_INTERVAL);
@@ -511,7 +576,13 @@ fn emit_danmaku_batch(
         active_source_count,
         || {
             preserve_event_batch(messages, |recording_batch| {
-                recorder.try_record(app, room_id, anchor_name, Local::now(), recording_batch)
+                recorder.try_record(
+                    app,
+                    room_id,
+                    anchor_name,
+                    Local::now(),
+                    RecordContent::Messages(recording_batch),
+                )
             })
         },
     ) else {
@@ -626,6 +697,50 @@ fn anonymous_request_identity(device: &DeviceCookie) -> RequestIdentity {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_recording_marks_only_connected_periods_and_one_gap_per_outage() {
+        let mut events = Vec::new();
+        {
+            let mut recording = SessionRecording::new(|room, anchor, event| {
+                events.push((room, anchor.map(str::to_owned), event));
+            });
+            recording.interrupted();
+            recording.connected(6, Some("甲"));
+            recording.interrupted();
+            recording.interrupted();
+            recording.connected(6, Some("乙"));
+        }
+        assert_eq!(
+            events,
+            vec![
+                (6, Some("甲".into()), ConnectionEvent::Connected),
+                (6, Some("甲".into()), ConnectionEvent::Interrupted),
+                (6, Some("乙".into()), ConnectionEvent::Reconnected),
+                (6, Some("乙".into()), ConnectionEvent::Disconnected),
+            ]
+        );
+    }
+
+    #[test]
+    fn stopping_retries_without_a_connection_does_not_invent_a_disconnect() {
+        let mut events = Vec::new();
+        for connected in [false, true] {
+            let mut recording = SessionRecording::new(|_, _, event| events.push(event));
+            if connected {
+                recording.connected(6, None);
+            }
+            recording.interrupted();
+        }
+        assert_eq!(
+            events,
+            [
+                ConnectionEvent::Connected,
+                ConnectionEvent::Interrupted,
+                ConnectionEvent::ReconnectStopped,
+            ]
+        );
+    }
     use crate::bilibili::room_manager::TakenSessionTask;
     use tokio::sync::oneshot;
 

@@ -375,6 +375,7 @@ export function useDanmakuRuntime({
         attempts: 0,
         followedUser: decision.followedUser,
         highlighted: decision.highlighted,
+        highlight: decision.highlight,
         queuedAt: now,
       });
     }
@@ -675,7 +676,7 @@ export function useDanmakuRuntime({
       if (!liveItemsRef.current.length) return;
       const { appearance, messageDisplay } = configRef.current;
       const remeasure = !measureRef.current;
-      const measure = measureRef.current ??= createDanmakuMeasure();
+      const measure = measureRef.current ??= createDanmakuMeasure(appearance.fontFamily);
       const { visible, paused } = reflowLiveItems(
         liveItemsRef.current, flightsRef.current, layout, performance.now(), appearance.fontSize,
         (item) => measure(item, appearance.fontSize, appearance.showUsername, messageDisplay.showEmotes), remeasure,
@@ -734,7 +735,7 @@ export function useDanmakuRuntime({
       if (now < lastStartRef.current + interval) return schedule(now);
 
       const { appearance, messageDisplay } = configRef.current;
-      const measure = measureRef.current ??= createDanmakuMeasure();
+      const measure = measureRef.current ??= createDanmakuMeasure(appearance.fontFamily);
       const { width, height } = measure(message, appearance.fontSize, appearance.showUsername, messageDisplay.showEmotes);
       const motion = resume?.motion ? resizeMotion(resume.motion, width, appearance.fontSize) :
         createLiveMotion(stage.width, width, appearance.fontSize, appearance.scrollDuration,
@@ -785,6 +786,7 @@ export function useDanmakuRuntime({
         createdAt: resume?.createdAt ?? wallNow,
         followedUser: message.followedUser,
         highlighted: message.highlighted,
+        highlight: message.highlight,
         isSelf: message.isSelf,
         superChatPrice: message.superChatPrice,
         superChatDuration: message.superChatDuration,

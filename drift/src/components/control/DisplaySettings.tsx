@@ -4,6 +4,7 @@ import type { AppearanceConfig, MessageDisplayConfig } from "../../types/config"
 import type { VerticalFlowStatus } from "../../types/verticalFlow";
 import { Button, SegmentedControl, Toggle } from "../ui";
 import { ControlSlider } from "./ControlSlider";
+import { ColorSelector, DanmakuPreview, FontSelector } from "./DanmakuAppearance";
 import {
   DataValue,
   SettingsPage,
@@ -117,6 +118,7 @@ export function DisplaySettings({
           label="消息流模式"
           description="横向和纵向分别记住窗口位置与大小"
         />
+        <FontSelector value={appearance.fontFamily} onChange={fontFamily => onUpdateAppearance({ fontFamily })} />
         <ControlSlider
           label="字号"
           max={32}
@@ -133,6 +135,16 @@ export function DisplaySettings({
           suffix="%"
           value={Math.round(appearance.opacity * 100)}
         />
+        <ColorSelector value={appearance.color} onChange={color => onUpdateAppearance({ color })} />
+        <SettingsRow label="本人弹幕描边" htmlFor="self-color" control={
+          <label className="flex cursor-pointer items-center gap-2">
+            <DataValue>{appearance.selfColor.toUpperCase()}</DataValue>
+            <input id="self-color" aria-label="本人弹幕描边" type="color" value={appearance.selfColor}
+              className="h-7 w-10 cursor-pointer rounded-md bg-transparent"
+              onChange={event => onUpdateAppearance({ selfColor: event.currentTarget.value })} />
+          </label>
+        } />
+        <DanmakuPreview appearance={appearance} />
         <ControlSlider
           description={isVerticalFlow ? "仅横向模式生效" : undefined}
           disabled={isVerticalFlow}
@@ -209,10 +221,6 @@ export function DisplaySettings({
             />
           </>
         ) : null}
-        <SettingsRow
-          control={<DataValue>统一白色</DataValue>}
-          label="弹幕颜色"
-        />
       </SettingsSection>
 
       {isVerticalFlow && (

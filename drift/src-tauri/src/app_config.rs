@@ -93,6 +93,7 @@ pub struct AppearanceConfig {
     pub density: String,
     pub show_username: bool,
     pub color: String,
+    pub self_color: String,
     pub message_flow: String,
     pub vertical_overflow_policy: String,
     pub vertical_background_color: String,
@@ -131,6 +132,8 @@ pub struct FilterRule {
     pub operator: String,
     pub value: String,
     pub action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub highlight_color: Option<String>,
 }
 
 impl Default for FilterRule {
@@ -143,6 +146,7 @@ impl Default for FilterRule {
             operator: "contains".to_string(),
             value: String::new(),
             action: "hide".to_string(),
+            highlight_color: None,
         }
     }
 }
@@ -166,6 +170,7 @@ impl Default for AppearanceConfig {
             density: "high".to_string(),
             show_username: false,
             color: "white".to_string(),
+            self_color: "#80e5da".to_string(),
             message_flow: "horizontal".to_string(),
             vertical_overflow_policy: "realtime".to_string(),
             vertical_background_color: "#08121f".to_string(),
@@ -478,9 +483,21 @@ fn normalize_loaded_app_config(config: &mut AppConfig) -> usize {
     normalize_app_config(config)
 }
 
+fn valid_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color.starts_with('#')
+        && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn normalize_app_config(config: &mut AppConfig) -> usize {
-    if config.appearance.font_family.trim().is_empty() {
-        config.appearance.font_family = default_font_family();
+    config.appearance.font_family =
+        crate::system_fonts::normalize_font_name(&config.appearance.font_family)
+            .unwrap_or_else(default_font_family);
+    if !valid_hex_color(&config.appearance.color) && config.appearance.color != "white" {
+        config.appearance.color = AppearanceConfig::default().color;
+    }
+    if !valid_hex_color(&config.appearance.self_color) {
+        config.appearance.self_color = AppearanceConfig::default().self_color;
     }
 
     if !matches!(config.appearance.theme.as_str(), "dark" | "light") {
@@ -502,11 +519,7 @@ fn normalize_app_config(config: &mut AppConfig) -> usize {
     }
 
     let panel = &mut config.appearance;
-    let color = &panel.vertical_background_color;
-    if color.len() != 7
-        || !color.starts_with('#')
-        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
-    {
+    if !valid_hex_color(&panel.vertical_background_color) {
         panel.vertical_background_color = AppearanceConfig::default().vertical_background_color;
     }
     panel.vertical_background_opacity = panel.vertical_background_opacity.clamp(0.0, 1.0);
@@ -552,6 +565,13 @@ fn normalize_app_config(config: &mut AppConfig) -> usize {
     }
 
     let original_rule_count = config.filter.rules.len();
+    for rule in &mut config.filter.rules {
+        if rule.action != "highlight"
+            || !rule.highlight_color.as_deref().is_some_and(valid_hex_color)
+        {
+            rule.highlight_color = None;
+        }
+    }
     config
         .filter
         .rules
@@ -1067,6 +1087,21 @@ mod tests {
     }
 
     #[test]
+    fn normalizes_danmaku_appearance() {
+        let mut config = AppConfig::default();
+        config.appearance.color = "#eF1234".to_string();
+        config.appearance.font_family = " 微软雅黑 ".to_string();
+        normalize_app_config(&mut config);
+        assert_eq!(config.appearance.color, "#eF1234");
+        assert_eq!(config.appearance.font_family, "微软雅黑");
+        config.appearance.color = "#zzzzzz".to_string();
+        config.appearance.font_family = "x".repeat(129);
+        normalize_app_config(&mut config);
+        assert_eq!(config.appearance.color, "white");
+        assert_eq!(config.appearance.font_family, "system");
+    }
+
+    #[test]
     fn normalize_app_config_resets_empty_font_family_to_system() {
         let mut config = AppConfig::default();
         config.appearance.font_family = "   ".to_string();
@@ -1074,6 +1109,27 @@ mod tests {
         let _ = normalize_app_config(&mut config);
 
         assert_eq!(config.appearance.font_family, "system");
+    }
+
+    #[test]
+    fn keeps_valid_highlight_colors_and_defaults_legacy_rules() {
+        let mut config: AppConfig = serde_json::from_value(json!({
+            "appearance": { "selfColor": "invalid" },
+            "filter": { "rules": [
+                { "action": "highlight", "highlightColor": "#123aBC" },
+                { "action": "highlight", "highlightColor": "red" },
+                { "action": "highlight" },
+                { "action": "hide", "highlightColor": "#ff0000" }
+            ] }
+        }))
+        .unwrap();
+        normalize_app_config(&mut config);
+        assert_eq!(config.appearance.self_color, "#80e5da");
+        let rules = serde_json::to_value(config.filter.rules).unwrap();
+        assert_eq!(rules[0]["highlightColor"], "#123aBC");
+        for index in 1..4 {
+            assert!(rules[index].get("highlightColor").is_none());
+        }
     }
 
     #[test]

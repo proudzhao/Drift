@@ -26,11 +26,13 @@ import { ShortcutSettings } from "./ShortcutSettings";
 import { VideoSettings } from "./VideoSettings";
 
 type ControlPanelProps = {
+  configReady?: boolean;
   config: AppConfig;
   onConfigChange: (config: AppConfig) => void;
 };
 
 export function ControlPanel({
+  configReady,
   config,
   onConfigChange,
 }: ControlPanelProps) {
@@ -55,7 +57,7 @@ export function ControlPanel({
     updateAppearance,
     updateMessageDisplay,
     updateUpdateConfig,
-  } = useControlConfig({ config, onConfigChange });
+  } = useControlConfig({ config, onConfigChange, configReady });
   const themePreference = useThemePreference({
     theme: config.appearance.theme,
     saveTheme: (theme) => updateAppearance({ theme }),
@@ -294,6 +296,7 @@ export function ControlPanel({
 
         {activeTab === "filter" ? (
           <FilterSettings
+            blockedWords={config.filter.blockedWords}
             onRulesChange={saveFilterRules}
             roomLabels={roomLabels}
             rules={config.filter.rules}

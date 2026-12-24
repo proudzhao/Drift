@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, e.g. v1.2.1"
+        description: "Release tag matching the app version, e.g. v1.3.1"
         required: true
       validate_only:
         description: "Only validate an existing release or draft (skip build and upload)"
@@ -21,9 +21,8 @@ on:
         type: boolean
         default: false
       release_body:
-        description: "Release notes"
-        required: true
-        default: "See the assets to download this version and install."
+        description: "更新说明（可选，下载表格自动生成）"
+        required: false
 
 jobs:
   release:
@@ -36,13 +35,10 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            updaterPlatform: darwin-aarch64
             args: "--target aarch64-apple-darwin --bundles app,dmg"
           - platform: macos-latest
-            updaterPlatform: darwin-x86_64
             args: "--target x86_64-apple-darwin --bundles app,dmg"
           - platform: windows-latest
-            updaterPlatform: windows-x86_64
             args: "--bundles nsis,msi"
 
     runs-on: ${{ matrix.platform }}
@@ -56,6 +52,18 @@ jobs:
           node-version: lts/*
           cache: npm
           cache-dependency-path: drift/package-lock.json
+
+      - name: Check release tag against app version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          node <<'NODE'
+          const { version } = require('./drift/src-tauri/tauri.conf.json');
+          if (process.env.RELEASE_TAG !== `v${version}`) {
+            throw new Error(`Expected release tag v${version}`);
+          }
+          NODE
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -87,7 +95,7 @@ jobs:
           fi
 
       - name: Build and upload release assets
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -99,45 +107,11 @@ jobs:
           releaseBody: ${{ inputs.release_body }}
           releaseDraft: ${{ inputs.draft }}
           prerelease: ${{ inputs.prerelease }}
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
+          uploadUpdaterSignatures: false
           updaterJsonPreferNsis: true
-          assetNamePattern: "drift-[version]-[platform]-[arch][setup][ext]"
+          releaseAssetNamePattern: "drift-[version]-[platform]-[arch][setup][ext]"
           args: ${{ matrix.args }}
-
-      - name: Upload updater signatures
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          bundle_dirs=()
-          for candidate in drift/src-tauri/target/release/bundle drift/src-tauri/target/*/release/bundle; do
-            if [ -d "$candidate" ]; then
-              bundle_dirs+=("$candidate")
-            fi
-          done
-          if [ "${#bundle_dirs[@]}" = "0" ]; then
-            echo "::error::No Tauri bundle directories were found under drift/src-tauri/target."
-            find drift/src-tauri/target -maxdepth 4 -type d -print || true
-            exit 1
-          fi
-
-          signature_upload_dir="$(mktemp -d)"
-          signature_count=0
-          for bundle_dir in "${bundle_dirs[@]}"; do
-            while IFS= read -r -d '' signature; do
-              signature_name="${{ matrix.updaterPlatform }}-$(basename "$signature")"
-              cp "$signature" "$signature_upload_dir/$signature_name"
-              gh release upload "$RELEASE_TAG" "$signature_upload_dir/$signature_name" --clobber
-              signature_count=$((signature_count + 1))
-            done < <(find "$bundle_dir" -type f -name "*.sig" -print0)
-          done
-
-          if [ "$signature_count" = "0" ]; then
-            echo "::error::No updater signature files were generated. Check TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD."
-            exit 1
-          fi
 
   validate-updater-manifest:
     needs: release
@@ -170,39 +144,82 @@ jobs:
             --pattern latest.json \
             --dir release-assets
 
-      - name: Validate updater manifest
+      - name: Validate assets and updater manifest
+        env:
+          VALIDATE_ONLY: ${{ inputs.validate_only }}
+          RELEASE_NOTES: ${{ inputs.release_body }}
         run: |
           node <<'NODE'
           const fs = require("node:fs");
+          const { GITHUB_REPOSITORY, RELEASE_TAG, RELEASE_NOTES, VALIDATE_ONLY } = process.env;
+          const { assets } = JSON.parse(fs.readFileSync("release.json", "utf8"));
           const manifest = JSON.parse(fs.readFileSync("release-assets/latest.json", "utf8"));
-          const version = String(manifest.version ?? "");
-          if (!/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version)) {
-            throw new Error(`Invalid updater version: ${version}`);
-          }
-          if (version.replace(/^v/, "") !== process.env.RELEASE_TAG.replace(/^v/, "")) {
+          const version = String(manifest.version ?? "").replace(/^v/, "");
+          if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) || RELEASE_TAG !== `v${version}`) {
             throw new Error(`Updater version ${version} does not match the requested release tag`);
           }
 
-          const requiredPlatforms = [
-            "windows-x86_64",
-            "darwin-aarch64",
-            "darwin-x86_64",
+          const base = `https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}`;
+          const required = new Set(["latest.json"]);
+          function asset(suffix) {
+            const name = `drift-${version}-${suffix}`;
+            required.add(name);
+            return `${base}/${name}`;
+          }
+          const exe = asset("windows-x64-setup.exe");
+          const msi = asset("windows-x64.msi");
+          const apple = asset("darwin-aarch64.dmg");
+          const intel = asset("darwin-x64.dmg");
+          const updates = [
+            [exe, "windows-x86_64", "windows-x86_64-nsis"],
+            [msi, "windows-x86_64-msi"],
+            [asset("darwin-aarch64.app.tar.gz"), "darwin-aarch64", "darwin-aarch64-app"],
+            [asset("darwin-x64.app.tar.gz"), "darwin-x86_64", "darwin-x86_64-app"],
           ];
-          for (const platform of requiredPlatforms) {
-            const entry = manifest.platforms?.[platform];
-            if (!entry?.url || !entry?.signature) {
-              throw new Error(`Missing updater url or signature for ${platform}`);
+          for (const name of required) {
+            if (!assets.some(file => file.name === name && file.size > 0)) {
+              throw new Error(`Missing or empty release asset: ${name}`);
             }
           }
+          for (const [url, ...platforms] of updates) {
+            const signature = manifest.platforms?.[platforms[0]]?.signature;
+            if (typeof signature !== "string" || !signature.trim()) {
+              throw new Error(`Missing updater signature for ${platforms[0]}`);
+            }
+            for (const platform of platforms) {
+              const entry = manifest.platforms[platform];
+              if (entry?.url !== url || entry.signature !== signature) {
+                throw new Error(`Incorrect updater url or signature for ${platform}`);
+              }
+            }
+          }
+          if (VALIDATE_ONLY === "true") process.exit(0);
+          const extras = assets.filter(file => !required.has(file.name));
+          if (extras.length) {
+            throw new Error(`Unexpected release assets: ${extras.map(file => file.name).join(", ")}`);
+          }
+
+          const downloads = [
+            "## 📦 下载安装",
+            "",
+            "| 操作系统 | 安装包 |",
+            "| --- | --- |",
+            `| Windows x64 | [EXE（推荐）](${exe}) · [MSI](${msi}) |`,
+            `| macOS Apple Silicon | [下载 DMG](${apple}) |`,
+            `| macOS Intel | [下载 DMG](${intel}) |`,
+            "",
+            "> `.app.tar.gz` 和 `latest.json` 用于应用内更新，无需手动下载。",
+          ].join("\n");
+          const notes = RELEASE_NOTES?.trim() ? `\n\n${RELEASE_NOTES}` : "";
+          fs.writeFileSync("release-body.md", `${downloads}${notes}\n`);
           NODE
 
-      - name: Verify updater signatures are uploaded
+      - name: Add installer links to GitHub release only
+        if: ${{ !inputs.validate_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          asset_names="$(jq -r '.assets[].name' release.json)"
-          printf '%s\n' "$asset_names" | grep -Eq '^windows-x86_64-.*\.sig$'
-          printf '%s\n' "$asset_names" | grep -Eq '^darwin-aarch64-.*\.sig$'
-          printf '%s\n' "$asset_names" | grep -Eq '^darwin-x86_64-.*\.sig$'
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-body.md
 
       - name: Verify latest release endpoint
         if: ${{ steps.download.outputs.stable == 'true' }}

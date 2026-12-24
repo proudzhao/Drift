@@ -70,7 +70,8 @@ export type AppearanceConfig = VerticalPanelConfig & {
   scrollDuration: number;
   density: "low" | "medium" | "high";
   showUsername: boolean;
-  color: "white";
+  color: string;
+  selfColor: string;
   messageFlow: MessageFlow;
   verticalOverflowPolicy: VerticalOverflowPolicy;
 };
@@ -115,6 +116,7 @@ export type FilterRule = {
   operator: FilterOperator;
   value: string;
   action: FilterAction;
+  highlightColor?: string;
 };
 
 export type ShortcutConfig = {
@@ -176,6 +178,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     density: "high",
     showUsername: false,
     color: "white",
+    selfColor: "#80e5da",
     messageFlow: "horizontal",
     verticalOverflowPolicy: "realtime",
     ...DEFAULT_VERTICAL_PANEL,

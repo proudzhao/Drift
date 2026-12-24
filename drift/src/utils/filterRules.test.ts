@@ -284,6 +284,7 @@ describe("applyFilterConfig", () => {
         visible: true,
         highlighted: false,
         followedUser: true,
+        highlight: { followColor: "#ff97bc" },
         pauseFanMedalRuleIds: [],
       });
     }
@@ -299,6 +300,7 @@ describe("applyFilterConfig", () => {
       visible: true,
       highlighted: true,
       followedUser: false,
+      highlight: { color: "#ffcd67", ranges: [{ start: 0, end: 3, color: "#ffcd67" }] },
       pauseFanMedalRuleIds: [],
     });
   });
@@ -315,6 +317,7 @@ describe("applyFilterConfig", () => {
         visible: true,
         highlighted: true,
         followedUser: true,
+        highlight: { color: "#ffcd67", followColor: "#ff97bc", ranges: [{ start: 0, end: 1, color: "#ffcd67" }] },
         pauseFanMedalRuleIds: [],
       });
     }
@@ -327,6 +330,23 @@ describe("applyFilterConfig", () => {
     rule("senderUid", "equals", "", "highlight"),
   ])("does not follow invalid rule shape %#", (candidateRule) => {
     expect(decide(danmaku("x", 42), candidateRule).followedUser).toBe(false);
+  });
+
+  test("keeps the first matching color per character and independent follow color", () => {
+    const result = decide(danmaku("🌊晚霞与晚霞", 42),
+      { ...rule("text", "contains", "晚霞", "highlight"), highlightColor: "#fed123" },
+      { ...rule("text", "regex", "霞与|晚", "highlight"), highlightColor: "#123abc" },
+      { ...rule("senderUid", "equals", "42", "highlight"), highlightColor: "#cc1122" });
+    expect(result.highlight).toEqual({ color: "#fed123", followColor: "#cc1122", ranges: [
+      { start: 2, end: 4, color: "#fed123" }, { start: 4, end: 5, color: "#123abc" },
+      { start: 5, end: 7, color: "#fed123" },
+    ] });
+  });
+
+  test("zero-width expressions keep the capsule without coloring unrelated text", () => {
+    const zero = { ...rule("text", "regex", "(?=晚)", "highlight"), highlightColor: "invalid" };
+    expect(decide(danmaku("晚晚"), zero).highlight).toEqual({ color: "#ffcd67" });
+    expect(decide(superChat("晚"), rule("text", "equals", "晚", "highlight")).highlight?.ranges).toBeUndefined();
   });
 
   test("clears followed state when another rule or blockedWords hides", () => {

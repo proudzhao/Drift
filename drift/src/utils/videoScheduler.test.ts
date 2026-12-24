@@ -8,6 +8,14 @@ const sample: VideoFrame = {
   sequence: 1, revision: 1, status: "playing", positionMs: 0, rate: 1, due: [],
 };
 
+test("keeps the measured font for in-flight comments when switching fonts", () => {
+  const scheduler = new VideoScheduler();
+  scheduler.receive({ ...sample, due: [{ text: "one", positionMs: 0 }, { text: "two", positionMs: 500 }] }, 0);
+  scheduler.advance(0, 1280, settings);
+  scheduler.advance(500, 1280, { ...settings, fontFamily: "Test Font" });
+  expect(scheduler.items.map(item => item.videoFontFamily)).toEqual(["system", "Test Font"]);
+});
+
 test("counts fixed video starts, stale drops and excludes pause clears", () => {
   const metrics = new RenderPerformance();
   metrics.active = true;

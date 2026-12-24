@@ -1,7 +1,7 @@
 import type { DisplayMessageItem } from "../types/danmaku";
 
 export const USERNAME_DEFAULT_COLOR = "#c7d0d9";
-export const FOLLOWED_USERNAME_COLOR = "#ff6fbe";
+export const FOLLOWED_USERNAME_COLOR = "#ff97bc";
 
 export const FAN_MEDAL_USERNAME_COLORS = [
   "#5d968f",
@@ -18,12 +18,12 @@ export const FAN_MEDAL_USERNAME_COLORS = [
 
 type UsernameColorItem = Pick<
   DisplayMessageItem,
-  "kind" | "followedUser" | "currentRoomFanMedalLevel"
+  "kind" | "followedUser" | "highlight" | "currentRoomFanMedalLevel"
 >;
 
 export function resolveUsernameColor(item: UsernameColorItem) {
   if (item.followedUser) {
-    return FOLLOWED_USERNAME_COLOR;
+    return item.highlight?.followColor ?? FOLLOWED_USERNAME_COLOR;
   }
   if (item.kind !== "danmaku") {
     return USERNAME_DEFAULT_COLOR;

@@ -5,8 +5,66 @@ import { afterEach, expect, test, vi } from "vitest";
 import { DEFAULT_APP_CONFIG } from "../../types/config";
 import { EMPTY_VERTICAL_FLOW_STATUS } from "../../types/verticalFlow";
 import { DisplaySettings } from "./DisplaySettings";
+import { ColorSelector, DanmakuPreview, FontSelector } from "./DanmakuAppearance";
 
 afterEach(clearMocks);
+
+test("loads fonts on demand, searches and reuses the list", async () => {
+  const user = userEvent.setup();
+  const calls = vi.fn(() => ["Arial", "微软雅黑"]);
+  mockIPC(calls);
+  const select = vi.fn();
+  render(<FontSelector value="system" onChange={select} />);
+  const trigger = screen.getByRole("button", { name: "弹幕字体：系统默认" });
+  expect(calls).not.toHaveBeenCalled();
+  await user.click(trigger);
+  await screen.findByText("Arial");
+  await user.type(screen.getByLabelText("搜索本机字体"), "黑");
+  expect(screen.queryByText("Arial")).not.toBeInTheDocument();
+  await user.click(screen.getByText("微软雅黑"));
+  expect(select).toHaveBeenCalledWith("微软雅黑");
+  await user.click(trigger);
+  expect(screen.getByText("Arial")).toBeVisible();
+  expect(calls).toHaveBeenCalledTimes(1);
+  await user.keyboard("{Escape}");
+  expect(trigger).toHaveFocus();
+});
+
+test("allows retry and system fallback after font lookup fails", async () => {
+  const user = userEvent.setup();
+  const select = vi.fn();
+  mockIPC(vi.fn().mockRejectedValueOnce("unavailable").mockResolvedValue(["Arial"]));
+  render(<FontSelector value="Missing" onChange={select} />);
+  await user.click(screen.getByRole("button", { name: /弹幕字体/ }));
+  await user.click(await screen.findByText("重试"));
+  expect(await screen.findByText("Arial")).toBeVisible();
+  await user.click(screen.getByText("系统默认"));
+  expect(select).toHaveBeenCalledWith("system");
+});
+
+test("handles legacy white, presets, native color and complete HEX input only", () => {
+  const select = vi.fn();
+  render(<ColorSelector value="white" onChange={select} />);
+  const hex = screen.getByLabelText("弹幕颜色 HEX");
+  expect(hex).toHaveValue("#FFFFFF");
+  fireEvent.change(hex, { target: { value: "#ff" } });
+  expect(select).not.toHaveBeenCalled();
+  fireEvent.blur(hex);
+  expect(hex).toHaveValue("#FFFFFF");
+  fireEvent.change(hex, { target: { value: "FAAB01" } });
+  fireEvent.click(screen.getByRole("button", { name: "浅蓝" }));
+  fireEvent.change(screen.getByLabelText("自定义弹幕颜色"), { target: { value: "#ace980" } });
+  expect(select.mock.calls).toEqual([["#faab01"], ["#94dfff"], ["#ace980"]]);
+});
+
+test("previews the current appearance and username", () => {
+  render(<DanmakuPreview appearance={{ ...DEFAULT_APP_CONFIG.appearance, color: "#123456",
+    fontFamily: "Test Font", showUsername: true, fontSize: 22 }} />);
+  const sample = screen.getByText("让弹幕飘过你的桌面");
+  expect(sample.style.fontFamily).toContain("Test Font");
+  expect(sample).toHaveStyle({ color: "#123456", fontSize: "22px" });
+  expect(screen.getByText("Drift:")).toBeVisible();
+});
 
 test("keeps display patches and window commands", async () => {
   const calls: Array<{ command: string; payload: unknown }> = [];

@@ -107,7 +107,7 @@ test("forces the followed username while normal messages obey the global setting
 test.each([
   [{}, "#c7d0d9"],
   [{ currentRoomFanMedalLevel: 13 }, "#bd6686"],
-  [{ currentRoomFanMedalLevel: 13, followedUser: true }, "#ff6fbe"],
+  [{ currentRoomFanMedalLevel: 13, followedUser: true }, "#ff97bc"],
 ] as const)("sets the shared horizontal username color", (patch, color) => {
   const { container } = renderTrack(item(patch), true);
   const root = container.querySelector(".danmaku");
@@ -324,16 +324,28 @@ test("uses a compact first-track offset below online counts", () => {
   expect(container.querySelector(".danmaku")).toHaveStyle({ top: "4px" });
 });
 
+test("colors only matched text around emotes and keeps the follow color on the capsule", () => {
+  const { container } = renderTrack(item({ text: "看[笑]晚霞", followedUser: true, highlighted: true,
+    highlight: { followColor: "#ee88aa", ranges: [{ start: 4, end: 6, color: "#ffcd67" }] },
+    segments: [{ type: "text", text: "看" }, { type: "emote", text: "[笑]", url: "img" }, { type: "text", text: "晚霞" }],
+  }));
+  expect(container.querySelector(".danmaku")).toHaveStyle({ "--highlight-color": "#ee88aa" });
+  expect(screen.getByText("晚霞")).toHaveStyle({ color: "#ffcd67" });
+  expect(screen.getByText("看")).not.toHaveClass("danmaku-match");
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByText("[笑]")).not.toHaveClass("danmaku-match");
+});
+
 test("uses a fixed non-animated followed style", () => {
   expect(appCss).toContain("color: var(--username-color, #c7d0d9)");
   expect(appCss).toContain(".danmaku-user-prefix");
   expect(appCss).toContain("font-weight: 800");
-  expect(appCss).toContain(".danmaku.is-followed::before");
-  expect(appCss).toContain("width: 3px");
-  expect(appCss).toContain("#ff6fbe");
+  expect(appCss).toContain(".is-followed .danmaku-user-prefix::before");
+  expect(appCss).toContain("inset 3px 0 var(--highlight-color)");
+  expect(appCss).toContain("var(--self-color, #80e5da)");
   expect(appCss).toContain("@keyframes drift-across");
   expect(appCss).toContain("@keyframes vertical-chat-fade-in");
-  expect(appCss).toContain("@keyframes vertical-chat-row-fade-in");
+  expect(appCss).toContain("@keyframes vertical-chat-row-enter");
   expect(appCss).toContain("@keyframes drift-fixed");
   expect(appCss.match(/@keyframes/g)).toHaveLength(4);
 });
