@@ -10,6 +10,10 @@ on:
         description: "Only validate an existing release or draft (skip build and upload)"
         type: boolean
         default: false
+      repair_draft:
+        description: "修复已有草稿的更新地址并补充下载表格（不重新构建、不发布）"
+        type: boolean
+        default: false
       draft:
         description: "Create the release as a draft"
         required: true
@@ -26,7 +30,7 @@ on:
 
 jobs:
   release:
-    if: ${{ !inputs.validate_only }}
+    if: ${{ !inputs.validate_only && !inputs.repair_draft }}
     permissions:
       contents: write
 
@@ -115,12 +119,14 @@ jobs:
 
   validate-updater-manifest:
     needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || (inputs.validate_only && needs.release.result == 'skipped')) }}
+    if: ${{ !cancelled() && (needs.release.result == 'success' || ((inputs.validate_only || inputs.repair_draft) && needs.release.result == 'skipped')) }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag }}
+      REPAIR_DRAFT: ${{ inputs.repair_draft }}
+      VALIDATE_ONLY: ${{ inputs.validate_only }}
     steps:
       - name: Download latest.json
         id: download
@@ -129,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --json isDraft,isPrerelease,assets > release.json; then
+            --json tagName,isDraft,isPrerelease,assets,body > release.json; then
             echo "::error::Release not accessible. Check the tag, draft and repository permissions."
             exit 1
           fi
@@ -146,13 +152,16 @@ jobs:
 
       - name: Validate assets and updater manifest
         env:
-          VALIDATE_ONLY: ${{ inputs.validate_only }}
           RELEASE_NOTES: ${{ inputs.release_body }}
         run: |
           node <<'NODE'
           const fs = require("node:fs");
-          const { GITHUB_REPOSITORY, RELEASE_TAG, RELEASE_NOTES, VALIDATE_ONLY } = process.env;
-          const { assets } = JSON.parse(fs.readFileSync("release.json", "utf8"));
+          const { GITHUB_REPOSITORY, RELEASE_TAG, RELEASE_NOTES, VALIDATE_ONLY, REPAIR_DRAFT } = process.env;
+          const { tagName, isDraft, assets, body } = JSON.parse(fs.readFileSync("release.json", "utf8"));
+          if (tagName !== RELEASE_TAG) throw new Error("Unexpected release tag");
+          if (REPAIR_DRAFT === "true" && (!isDraft || VALIDATE_ONLY === "true")) {
+            throw new Error("repair_draft requires an existing draft and validate_only must be off");
+          }
           const manifest = JSON.parse(fs.readFileSync("release-assets/latest.json", "utf8"));
           const version = String(manifest.version ?? "").replace(/^v/, "");
           if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(version) || RELEASE_TAG !== `v${version}`) {
@@ -181,15 +190,30 @@ jobs:
               throw new Error(`Missing or empty release asset: ${name}`);
             }
           }
+          let changed = false;
           for (const [url, ...platforms] of updates) {
+            const name = url.slice(base.length + 1);
+            const file = assets.find(asset => asset.name === name);
             const signature = manifest.platforms?.[platforms[0]]?.signature;
             if (typeof signature !== "string" || !signature.trim()) {
               throw new Error(`Missing updater signature for ${platforms[0]}`);
             }
             for (const platform of platforms) {
               const entry = manifest.platforms[platform];
-              if (entry?.url !== url || entry.signature !== signature) {
-                throw new Error(`Incorrect updater url or signature for ${platform}`);
+              if (!entry) throw new Error(`Missing updater entry for ${platform}`);
+              if (entry.signature !== signature) {
+                throw new Error(`Mismatched signature for ${platform} (${name})`);
+              }
+              if (entry.url !== url) {
+                if (!file.apiUrl || entry.url !== file.apiUrl) {
+                  throw new Error(`Unexpected URL for ${platform}: expected ${name} or its exact release asset API URL`);
+                }
+                if (VALIDATE_ONLY === "true") {
+                  throw new Error(`${platform} uses an API URL instead of a direct download. For a draft, run repair_draft.`);
+                }
+                entry.url = url;
+                changed = true;
+                console.log(`Using direct download for ${platform}: ${name}`);
               }
             }
           }
@@ -198,6 +222,7 @@ jobs:
           if (extras.length) {
             throw new Error(`Unexpected release assets: ${extras.map(file => file.name).join(", ")}`);
           }
+          if (changed) fs.writeFileSync("latest.json", JSON.stringify(manifest, null, 2));
 
           const downloads = [
             "## 📦 下载安装",
@@ -210,16 +235,34 @@ jobs:
             "",
             "> `.app.tar.gz` 和 `latest.json` 用于应用内更新，无需手动下载。",
           ].join("\n");
-          const notes = RELEASE_NOTES?.trim() ? `\n\n${RELEASE_NOTES}` : "";
-          fs.writeFileSync("release-body.md", `${downloads}${notes}\n`);
+          const notes = REPAIR_DRAFT === "true" ? body : RELEASE_NOTES;
+          if (!notes?.replaceAll("\r\n", "\n").startsWith(downloads)) {
+            fs.writeFileSync("release-body.md", `${downloads}${notes?.trim() ? `\n\n${notes}` : ""}\n`);
+          }
           NODE
 
-      - name: Add installer links to GitHub release only
+      - name: Save and verify direct updater links and installer table
         if: ${{ !inputs.validate_only }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-body.md
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,body > current.json
+          jq -e --slurpfile original release.json '
+            def snapshot: {body, isDraft, assets: (.assets | map({name, apiUrl, size, updatedAt}) | sort_by(.name))};
+            snapshot == ($original[0] | snapshot)
+          ' current.json >/dev/null || { echo "::error::Release changed during validation"; exit 1; }
+          if [[ -f latest.json ]]; then
+            if ! gh release upload "$RELEASE_TAG" latest.json --repo "$GITHUB_REPOSITORY" --clobber; then
+              gh release upload "$RELEASE_TAG" release-assets/latest.json --repo "$GITHUB_REPOSITORY" || true
+              exit 1
+            fi
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir verified
+            cmp latest.json verified/latest.json
+          fi
+          if [[ -f release-body.md ]]; then
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-body.md
+          fi
 
       - name: Verify latest release endpoint
         if: ${{ steps.download.outputs.stable == 'true' }}
