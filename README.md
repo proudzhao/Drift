@@ -30,10 +30,10 @@
 
 | 系统 | 安装包 |
 | --- | --- |
-| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.3.1/drift-1.3.1-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.3.1/drift-1.3.1-windows-x64.msi) |
-| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.1/drift-1.3.1-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.1/drift-1.3.1-darwin-x64.dmg) |
+| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.3.2/drift-1.3.2-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.3.2/drift-1.3.2-windows-x64.msi) |
+| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.2/drift-1.3.2-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.2/drift-1.3.2-darwin-x64.dmg) |
 
-Windows 任选一个安装程序运行；Mac 打开 DMG，将 Drift 拖入「应用程序」后启动。[发布说明与全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.3.1)
+Windows 任选一个安装程序运行；Mac 打开 DMG，将 Drift 拖入「应用程序」后启动。[发布说明与全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.3.2)
 
 <details>
 <summary>Windows 提示「已保护你的电脑」？</summary>
@@ -72,6 +72,19 @@ xattr -dr com.apple.quarantine /Applications/drift.app
 </p>
 
 </details>
+
+<details>
+<summary>屏蔽消息、高亮关键词或关注特定用户</summary>
+
+在「设置 → 显示 → 过滤规则」中点击**新增规则**。例如，屏蔽含“抽奖”的弹幕，为“点歌”设置高亮颜色，或按 UID 突出显示某位观众的发言。无需连接直播间，点击**规则测试**就能查看示例弹幕会命中哪些规则。
+
+<p align="center">
+  <a href="assets/filter_settings.png"><img src="assets/filter_settings.png" width="480" alt="过滤规则：按类型筛选屏蔽、关键词高亮和关注高亮规则，可离线测试和批量管理" /></a>
+</p>
+
+</details>
+
+**本地记录**：在「直播间」开启后，Drift 按日期和房间号保存弹幕到 TXT 文件，并标记连接、断开和重连时间，方便区分断线和无人发言的时段。
 
 **发送弹幕**：在「账号」扫码登录 B 站，连接直播间后用[快捷键](#编辑与快捷键)打开发送窗口。按 `Enter` 发送，`Esc` 关闭。仅支持普通文本，每条最多 60 个字符，连续发送有频率限制。
 
@@ -117,7 +130,7 @@ xattr -dr com.apple.quarantine /Applications/drift.app
   <a href="assets/edit_mode.png"><img src="assets/edit_mode.png" width="600" alt="编辑模式：弹幕框四角可缩放，独立工具条位于框外" /></a>
 </p>
 
-- **弹幕显示**：横向滚动与纵向聊天流分别记住大小和位置。可调字号、速度、密度、透明度、用户名和消息类型，在「过滤规则」中隐藏或高亮消息。
+- **弹幕显示**：横向滚动与纵向聊天流分别记住大小和位置。可选本机字体、预览普通弹幕颜色，调整字号、速度、密度和透明度，也可选择是否显示用户名及各类消息。
 - **纵向聊天流**：自定义背景颜色、透明度、圆角、边框和顶部渐隐。消息多时，选「实时优先」跟上现场，或「完整优先」尽量看全。
 - **历史与统计**：回看最近 10,000 条消息，查看弹幕与同接趋势、SC 金额、礼物、各级上舰、观众排行和热词。可对比直播间，复制简略或详细摘要。
 
