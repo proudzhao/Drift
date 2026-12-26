@@ -50,16 +50,54 @@ fn migrates_flat_and_main_only_to_startup_flow() {
 }
 
 #[test]
+fn early_requests_wait_for_disk_and_preserve_all_saved_windows() {
+    let mut state = LayoutState::default();
+    assert!(state.current().is_none());
+    assert!(state.begin_switch(Flow::Horizontal).is_none());
+    assert!(state.begin_switch(Flow::Vertical).is_none());
+    assert!(!state.store("main", &rectangle()).unwrap());
+    assert!(!state.store("control", &rectangle()).unwrap());
+    assert!(state.current().is_none());
+
+    let horizontal = place(Flow::Horizontal, None, &[], &primary());
+    let vertical = place(Flow::Vertical, None, &[], &secondary());
+    let layouts = WindowLayouts {
+        horizontal: Some(horizontal.clone()),
+        vertical: Some(vertical.clone()),
+        control: Some(rectangle()),
+    };
+    let flow = state.initialize(layouts, Flow::Horizontal);
+    assert_eq!(flow, Flow::Vertical);
+    let (_, saved) = state.begin_switch(flow).unwrap();
+    assert_eq!(saved, Some(vertical));
+    assert_eq!(state.layouts.horizontal, Some(horizontal));
+    assert_eq!(state.layouts.control, Some(rectangle()));
+}
+
+#[test]
+fn startup_without_early_request_uses_config_and_skips_duplicate_switch() {
+    let mut state = LayoutState::default();
+    let flow = state.initialize(WindowLayouts::default(), Flow::Vertical);
+    assert_eq!(flow, Flow::Vertical);
+    assert!(state.begin_switch(flow).unwrap().1.is_none());
+    state.phase = LayoutPhase::Active(flow);
+    assert!(state.store("main", &rectangle()).unwrap());
+    assert_eq!(state.current(), Some(rectangle()));
+    assert!(state.begin_switch(flow).is_none());
+    assert_eq!(state.current(), Some(rectangle()));
+}
+
+#[test]
 fn ignores_intermediate_events_and_keeps_slots_separate_after_restart() {
     let mut state = LayoutState::default();
     let horizontal = place(Flow::Horizontal, None, &[], &primary());
     let vertical = place(Flow::Vertical, None, &[], &secondary());
-    state.active = Some(Flow::Horizontal);
+    state.phase = LayoutPhase::Active(Flow::Horizontal);
     assert!(state.store("main", &horizontal).unwrap());
-    state.active = None;
+    assert!(state.begin_switch(Flow::Vertical).is_some());
     assert!(!state.store("main", &rectangle()).unwrap());
     assert!(state.store("control", &rectangle()).unwrap());
-    state.active = Some(Flow::Vertical);
+    state.phase = LayoutPhase::Active(Flow::Vertical);
     assert!(state.store("main", &vertical).unwrap());
     assert!(!state.store("main", &vertical).unwrap());
     let saved = serde_json::to_string(&state.layouts).unwrap();

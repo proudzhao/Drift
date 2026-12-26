@@ -6,6 +6,7 @@ mod shortcuts;
 mod state;
 
 pub use edit_mode::EditModeChanged;
+pub(crate) use layout::LayoutState;
 pub use layout::WindowLayout;
 pub use shortcuts::ShortcutChanged;
 pub use state::EditModeState;

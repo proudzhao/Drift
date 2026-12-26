@@ -49,17 +49,64 @@ impl WindowLayouts {
     }
 }
 
-#[derive(Default)]
-struct LayoutState {
-    active: Option<Flow>,
+#[derive(Clone, Copy)]
+enum LayoutPhase {
+    Starting(Option<Flow>),
+    Inactive,
+    Active(Flow),
+}
+
+pub(crate) struct LayoutState {
+    phase: LayoutPhase,
     layouts: WindowLayouts,
 }
 
+impl Default for LayoutState {
+    fn default() -> Self {
+        Self {
+            phase: LayoutPhase::Starting(None),
+            layouts: WindowLayouts::default(),
+        }
+    }
+}
+
 impl LayoutState {
+    fn initialize(&mut self, layouts: WindowLayouts, configured: Flow) -> Flow {
+        let requested = match self.phase {
+            LayoutPhase::Starting(Some(flow)) => flow,
+            _ => configured,
+        };
+        self.layouts = layouts;
+        self.phase = LayoutPhase::Inactive;
+        requested
+    }
+
+    fn begin_switch(&mut self, flow: Flow) -> Option<(LayoutPhase, Option<WindowLayout>)> {
+        match self.phase {
+            LayoutPhase::Starting(_) => {
+                self.phase = LayoutPhase::Starting(Some(flow));
+                None
+            }
+            LayoutPhase::Active(current) if current == flow => None,
+            previous => {
+                self.phase = LayoutPhase::Inactive;
+                Some((previous, self.layouts.slot(flow).clone()))
+            }
+        }
+    }
+
+    fn current(&mut self) -> Option<WindowLayout> {
+        match self.phase {
+            LayoutPhase::Active(flow) => self.layouts.slot(flow).clone(),
+            _ => None,
+        }
+    }
+
     fn store(&mut self, label: &str, layout: &WindowLayout) -> Result<bool, String> {
-        let target = match (label, self.active) {
-            ("main", Some(flow)) => self.layouts.slot(flow),
-            ("main", None) => return Ok(false),
+        let target = match (label, self.phase) {
+            (_, LayoutPhase::Starting(_)) => return Ok(false),
+            ("main", LayoutPhase::Active(flow)) => self.layouts.slot(flow),
+            ("main", LayoutPhase::Inactive) => return Ok(false),
             ("control", _) => &mut self.layouts.control,
             _ => return Err(format!("unsupported window layout label: {label}")),
         };
@@ -71,15 +118,18 @@ impl LayoutState {
     }
 }
 
+fn layout_state(app: &AppHandle) -> Result<tauri::State<'_, Mutex<LayoutState>>, String> {
+    app.try_state::<Mutex<LayoutState>>()
+        .ok_or_else(|| "window layout state not registered".to_string())
+}
+
 pub fn save_window_layout(app: AppHandle) -> Result<WindowLayout, String> {
     save_window_layout_for_label(&app, "main")
 }
 
 pub fn save_window_layout_for_label(app: &AppHandle, label: &str) -> Result<WindowLayout, String> {
     let layout = current_window_layout(app, label)?;
-    let Some(state) = app.try_state::<Mutex<LayoutState>>() else {
-        return Ok(layout);
-    };
+    let state = layout_state(app)?;
     let mut state = state.lock().map_err(|error| error.to_string())?;
     if !state.store(label, &layout)? {
         return Ok(layout);
@@ -98,11 +148,9 @@ pub fn save_window_layout_for_label(app: &AppHandle, label: &str) -> Result<Wind
 }
 
 pub fn load_window_layout(app: AppHandle) -> Result<Option<WindowLayout>, String> {
-    let state = app.state::<Mutex<LayoutState>>();
+    let state = layout_state(&app)?;
     let mut state = state.lock().map_err(|error| error.to_string())?;
-    Ok(state
-        .active
-        .and_then(|flow| state.layouts.slot(flow).clone()))
+    Ok(state.current())
 }
 
 pub(super) fn restore_window_layout(app: &AppHandle, message_flow: &str) {
@@ -124,11 +172,7 @@ pub(super) fn restore_window_layout(app: &AppHandle, message_flow: &str) {
     };
 
     let control = layouts.control.clone();
-    app.manage(Mutex::new(LayoutState {
-        active: None,
-        layouts,
-    }));
-    if let Err(error) = switch_layout(app, flow) {
+    if let Err(error) = apply_layout_request(app, flow, Some(layouts)) {
         tracing::warn!(target: "drift::window", %error, "failed to restore overlay layout");
     }
 
@@ -140,24 +184,36 @@ pub(super) fn restore_window_layout(app: &AppHandle, message_flow: &str) {
 }
 
 pub(super) fn switch_layout(app: &AppHandle, flow: Flow) -> Result<(), String> {
-    let state = app.state::<Mutex<LayoutState>>();
-    let (previous, saved) = {
+    apply_layout_request(app, flow, None)
+}
+
+fn apply_layout_request(
+    app: &AppHandle,
+    flow: Flow,
+    startup: Option<WindowLayouts>,
+) -> Result<(), String> {
+    let state = layout_state(app)?;
+    let (flow, previous, saved) = {
         let mut state = state.lock().map_err(|error| error.to_string())?;
-        if state.active == Some(flow) {
+        let flow = match startup {
+            Some(layouts) => state.initialize(layouts, flow),
+            None => flow,
+        };
+        let Some((previous, saved)) = state.begin_switch(flow) else {
             return Ok(());
-        }
-        (state.active.take(), state.layouts.slot(flow).clone())
+        };
+        (flow, previous, saved)
     };
     let result = apply_overlay_layout(app, flow, saved.as_ref());
     let mut state = state.lock().map_err(|error| error.to_string())?;
     match result {
         Ok(target) => {
-            state.active = Some(flow);
+            state.phase = LayoutPhase::Active(flow);
             state.store("main", &target)?;
             write_window_layouts(app, &state.layouts)
         }
         Err(error) => {
-            state.active = previous;
+            state.phase = previous;
             Err(error)
         }
     }
