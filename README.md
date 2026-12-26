@@ -31,9 +31,9 @@
 | 系统 | 安装包 |
 | --- | --- |
 | Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-windows-x64.msi) |
-| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.3/drift-1.3.3-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.3/drift-1.3.3-darwin-x64.dmg) |
+| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-darwin-x64.dmg) |
 
-Windows 任选一个安装程序运行；Mac 打开 DMG，将 Drift 拖入「应用程序」后启动。[发布说明与全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.3.2)
+Windows 任选一个安装程序运行；Mac 打开 DMG，将 Drift 拖入「应用程序」后启动。[发布说明与全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.3.4)
 
 <details>
 <summary>Windows 提示「已保护你的电脑」？</summary>
