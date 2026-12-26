@@ -68,8 +68,8 @@ export function createDanmakuMeasure(fontFamily = "system") {
     const widths: number[] = [];
     let height = badge ? size + 10 : size;
     if (item.sourceLabel) {
-      const labelSize = size * 0.66;
-      widths.push(Math.min(8 * labelSize, measureText(item.sourceLabel, labelSize, 750) + labelSize * 0.84 + 2));
+      const labelSize = size * 0.72;
+      widths.push(Math.min(8 * labelSize, measureText(item.sourceLabel, labelSize, 600) + labelSize * 1.2));
     }
     if (badge) widths.push(measureText(badge, size * 0.72, 800) + 12);
     if (username) widths.push(measureText(username.trimEnd(), size, 800) + (capsule && item.followedUser ? 1.1 * size : 0));

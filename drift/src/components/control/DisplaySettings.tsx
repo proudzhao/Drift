@@ -116,7 +116,6 @@ export function DisplaySettings({
             />
           }
           label="消息流模式"
-          description="横向和纵向分别记住窗口位置与大小"
         />
         <FontSelector value={appearance.fontFamily} onChange={fontFamily => onUpdateAppearance({ fontFamily })} />
         <ControlSlider

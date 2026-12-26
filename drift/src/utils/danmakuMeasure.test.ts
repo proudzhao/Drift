@@ -25,7 +25,7 @@ test("uses separate canvas fonts for the source, forced username, SC price and b
   const measure = createDanmakuMeasure();
   const sc = { ...message, kind: "super_chat" as const, sourceLabel: "粉丝牌", followedUser: true, superChatPrice: 30 };
   const result = measure(sc, 20, false, true);
-  expect(result).toEqual({ width: 195, height: 30 });
+  expect(result).toEqual({ width: 199, height: 30 });
   expect(measureText.mock.calls.flat()).toEqual(["粉丝牌", "SC ¥30", "主播:", "hi你好😀"]);
   measure(sc, 20, false, true);
   expect(measureText).toHaveBeenCalledTimes(4);
@@ -34,6 +34,15 @@ test("uses separate canvas fonts for the source, forced username, SC price and b
   for (let index = 0; index < 512; index++) measure({ ...message, text: String(index) }, 20, false, true);
   measure(sc, 20, false, true);
   expect(measureText).toHaveBeenCalledTimes(524);
+});
+
+test("caps long source labels at eight label em without increasing track height", () => {
+  const measure = createDanmakuMeasure();
+  const labeled = (sourceLabel: string) => measure({ ...message, sourceLabel }, 25, false, false);
+  const plain = labeled("");
+  const long = labeled("一个名字很长的直播间");
+  expect(long).toEqual({ width: plain.width + 8 * 18 + 2, height: plain.height });
+  expect(labeled("电台").width).toBeLessThan(long.width);
 });
 
 test("measures text using the selected family with a system fallback", () => {

@@ -1,7 +1,7 @@
-import type { LiveMessageKind } from "../types/danmaku";
+import type { LiveMessage, LiveMessageKind } from "../types/danmaku";
 import { tokenize } from "./danmakuStats";
 
-export type HistoryMessage = {
+export type HistoryMessage = Pick<LiveMessage, "superChatPrice" | "giftName" | "giftCount" | "guardLevel"> & {
   id: string;
   kind: LiveMessageKind;
   sourceAnchorName?: string;
@@ -15,16 +15,20 @@ export type HistoryMessage = {
 
 export const HISTORY_CAPACITY = 10_000;
 export const HISTORY_WINDOW = 40;
+export const DETAIL_PAGE_SIZE = 30;
 
 export type HistoryDetail = (
-  | { type: "viewer"; key: string | number }
+  | { type: "viewer"; key: string | number; kind?: LiveMessageKind }
+  | { type: "interaction"; kind: Exclude<LiveMessageKind, "danmaku"> }
   | { type: "word" | "phrase"; text: string; since: number }
   | { type: "moment"; since: number; until: number }
 ) & { until?: number };
 
 function matchesDetail(row: HistoryMessage, detail: HistoryDetail) {
   if (detail.until !== undefined && row.timestamp >= detail.until) return false;
+  if (detail.type === "interaction") return row.kind === detail.kind;
   if (detail.type === "viewer") {
+    if (detail.kind && row.kind !== detail.kind) return false;
     const key = row.senderUid && row.senderUid > 0 ? row.senderUid : row.user.trim() || "未知用户";
     return key === detail.key;
   }
@@ -40,6 +44,7 @@ export type HistoryRequest = {
   roomId: number | "all";
   anchor: number | null;
   detail?: HistoryDetail;
+  oldestFirst?: boolean;
 };
 
 export type HistoryPage = {
@@ -78,6 +83,7 @@ export class HistoryBuffer {
   private end = 0;
   private epoch = 0;
   private listeners = new Set<() => void>();
+  private detailIndex?: { key: string; positions: number[]; head: number };
   private filter?: {
     query: string; roomId: HistoryRequest["roomId"]; next: number;
     matches: number[]; head: number; removed: number;
@@ -95,6 +101,7 @@ export class HistoryBuffer {
     this.end = 0;
     this.epoch++;
     this.filter = undefined;
+    this.detailIndex = undefined;
     for (const notify of this.listeners) notify();
   }
 
@@ -122,17 +129,37 @@ export class HistoryBuffer {
     return filter;
   }
 
-  read({ query, roomId, anchor, detail }: HistoryRequest, limit = HISTORY_WINDOW): HistoryPage {
+  private readDetail(detail: HistoryDetail, { roomId, anchor, oldestFirst }: HistoryRequest): HistoryPage {
     const oldest = this.end - this.rows.length;
-    if (detail) {
-      const messages: HistoryMessage[] = [];
-      for (let index = this.end - 1; index >= oldest && messages.length < 6; index--) {
+    const key = JSON.stringify([roomId, detail]);
+    if (anchor === null || this.detailIndex?.key !== key) {
+      const positions: number[] = [];
+      for (let index = oldest; index < this.end; index++) {
         const row = this.rows[index % this.capacity];
         if (roomId !== "all" && row.sourceRoomId !== roomId) continue;
-        if (matchesDetail(row, detail)) messages.push(row);
+        if (matchesDetail(row, detail)) positions.push(index);
       }
-      return { epoch: this.epoch, first: 0, total: messages.length, offset: 0, messages };
+      this.detailIndex = { key, positions, head: 0 };
     }
+    const index = this.detailIndex;
+    const { positions } = index;
+    while (index.head < positions.length && positions[index.head] < oldest) index.head++;
+    const total = positions.length - index.head;
+    const first = oldestFirst ? index.head : 0;
+    const requested = Math.max(0, (anchor ?? first) - first);
+    const offset = requested < total ? requested : Math.max(0, total - DETAIL_PAGE_SIZE);
+    const messages: HistoryMessage[] = [];
+    for (let rank = offset; rank < Math.min(total, offset + DETAIL_PAGE_SIZE); rank++) {
+      const sequence = positions[oldestFirst ? index.head + rank : positions.length - 1 - rank];
+      messages.push(this.rows[sequence % this.capacity]);
+    }
+    return { epoch: this.epoch, first, total, offset, messages };
+  }
+
+  read(request: HistoryRequest, limit = HISTORY_WINDOW): HistoryPage {
+    const { query, roomId, anchor, detail } = request;
+    if (detail) return this.readDetail(detail, request);
+    const oldest = this.end - this.rows.length;
     const filter = query || roomId !== "all" ? this.search(query, roomId, oldest) : undefined;
     const first = filter ? filter.removed : oldest;
     const total = filter ? filter.matches.length - filter.head : this.rows.length;

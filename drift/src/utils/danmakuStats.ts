@@ -93,6 +93,7 @@ function createStatsState(startedAt: number) {
     recentSC: [] as Chat[],
     highestSC: undefined as Chat | undefined,
     giftCount: 0,
+    recentGifts: [] as (Recent & { name: string; count: number })[],
     gifts: new Ranking(MAX_GIFTS),
     giftUsers: new Ranking(),
     guards: { 1: new Ranking(), 2: new Ranking(), 3: new Ranking() },
@@ -221,6 +222,8 @@ function append(state: StatsState, message: StatsMessage, tokens: string[], text
     const count = giftCount && Number.isSafeInteger(giftCount) && giftCount > 0 ? giftCount : 1;
     const name = message.giftName?.trim() || "未知礼物";
     state.giftCount += count;
+    state.recentGifts.unshift({ user, timestamp, roomId, name, count });
+    if (state.recentGifts.length > RECENT_LIMIT) state.recentGifts.pop();
     state.giftUsers.add(key, user, count);
     state.gifts.add(giftId || name, name, count, giftId);
   } else if (kind === "guard") {
@@ -317,7 +320,7 @@ function snapshot(state: StatsState, updatedAt: number) {
     sc: { ...state.sc, tiers: [...state.sc.tiers], users: state.scUsers.entries.size,
       leaders: state.scUsers.snapshot(state), recent: [...state.recentSC] },
     gifts: { count: state.giftCount, types: state.gifts.entries.size, users: state.giftUsers.entries.size,
-      popular: state.gifts.snapshot(), leaders: state.giftUsers.snapshot(state) },
+      popular: state.gifts.snapshot(), leaders: state.giftUsers.snapshot(state), recent: [...state.recentGifts] },
     guards: { 1: guard(1), 2: guard(2), 3: guard(3), recent: [...state.recentGuards] },
     limited: state.wordsLimited || [state.speakers, state.scUsers, state.giftUsers, state.gifts,
       ...Object.values(state.guards)].some(rank => rank.limited),

@@ -42,7 +42,7 @@ test("updates matching room rows after eviction, filter changes and a full overw
   expect(buffer.read({ ...request, query: "user 7" }).messages).toEqual([]);
 });
 
-test("reads up to six matching records once without disturbing history search", () => {
+test("reads all matching records once without disturbing history search", () => {
   vi.useFakeTimers();
   const buffer = new HistoryBuffer(10);
   buffer.append(Array.from({ length: 12 }, (_, index) => ({ ...message(index), senderUid: 3 })));
@@ -50,12 +50,43 @@ test("reads up to six matching records once without disturbing history search", 
   expect(buffer.read(search).total).toBe(2);
   const receive = vi.fn();
   buffer.subscribe({ ...latest, detail: { type: "viewer", key: 3, until: 11 } }, receive);
-  expect(receive.mock.calls[0][0].messages.map((row: HistoryMessage) => row.timestamp)).toEqual([10, 9, 8, 7, 6, 5]);
+  expect(receive.mock.calls[0][0].messages.map((row: HistoryMessage) => row.timestamp)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2]);
   buffer.append([{ ...message(12), user: " User 11 " }]);
   vi.advanceTimersByTime(200);
   expect(receive).toHaveBeenCalledOnce();
   expect(buffer.read({ ...latest, detail: { type: "viewer", key: "User 11" } }).messages).toHaveLength(1);
   expect(buffer.read(search).total).toBe(3);
+});
+
+test.each([false, true])("pages through a full history without duplicates, oldestFirst=%s", oldestFirst => {
+  const buffer = new HistoryBuffer();
+  buffer.append(Array.from({ length: 10_001 }, (_, index) => ({ ...message(index), senderUid: 5 })));
+  const request = { ...latest, detail: { type: "viewer", key: 5 } as const, oldestFirst };
+  const result: number[] = [];
+  while (result.length < 10_000) {
+    const page = buffer.read({ ...request, anchor: result.length || null });
+    expect(page.total).toBe(10_000);
+    expect(page.messages).toHaveLength(Math.min(30, 10_000 - result.length));
+    result.push(...page.messages.map(row => row.timestamp));
+  }
+  expect(result).toEqual(Array.from({ length: 10_000 }, (_, index) => oldestFirst ? index + 1 : 10_000 - index));
+});
+
+test("does not read overwritten or newly arrived rows while paging a scoped interaction", () => {
+  const buffer = new HistoryBuffer(80);
+  buffer.append(Array.from({ length: 80 }, (_, index) => ({ ...message(index), kind: "gift" as const })));
+  const request = { ...latest, roomId: 1, detail: { type: "interaction", kind: "gift" } as const };
+  expect(buffer.read(request).total).toBe(40);
+  buffer.append(Array.from({ length: 10 }, (_, index) => ({ ...message(index + 80), kind: "gift" as const })));
+  const next = buffer.read({ ...request, anchor: 30 });
+  expect(next.total).toBe(35);
+  expect(next.messages.map(row => row.timestamp)).toEqual([18, 16, 14, 12, 10]);
+  buffer.append(Array.from({ length: 20 }, (_, index) => message(index + 90)));
+  const remaining = buffer.read({ ...request, anchor: 30 });
+  expect(remaining).toMatchObject({ total: 25, offset: 0 });
+  expect(remaining.messages.map(row => row.timestamp)).toEqual(Array.from({ length: 25 }, (_, index) => 78 - 2 * index));
+  buffer.clear();
+  expect(buffer.read(request).total).toBe(0);
 });
 
 test("filters moments by time and room, and words and phrases by regular message text", () => {

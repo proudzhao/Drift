@@ -127,7 +127,15 @@ button.stats-link svg:last-child { color: var(--drift-ui-muted); width: 12px; }
 button.stats-link:hover, button.stats-accent:hover { background: var(--drift-ui-overlay-control-hover); }
 .stats-detail-header { gap: 10px; }
 .stats-detail-header button { flex-shrink: 0; }
-.stats-detail-header strong { overflow-wrap: anywhere; }
+.stats-detail { overflow-anchor: none; }
+.stats-history .stats-choices { margin-bottom: 8px; gap: 1px; }
+.stats-history .stats-choices button { padding-inline: 1px; font-size: 11px; white-space: nowrap; }
+.stats-history .stats-row small { flex-shrink: 0; }
+.stats-history .stats-comment strong { font-size: 11px; }
+.stats-history div > button.stats-accent { margin: 6px auto; }
+@container stats (min-height: 260px) {
+  .stats-detail-header { position: sticky; top: 0; z-index: 1; background: var(--drift-ui-overlay-drawer); padding-block: 4px; }
+}
 .stats-excerpt { background: var(--drift-ui-overlay-surface); padding: 12px; border-radius: 10px; white-space: pre-wrap; user-select: text; line-height: 1.8; }
 button.stats-copy { justify-content: center; background: var(--drift-ui-signal); color: var(--drift-ui-on-signal); font-weight: 650; padding: 8px; }
 button.stats-copy:hover { filter: brightness(1.08); }

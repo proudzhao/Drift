@@ -131,6 +131,22 @@ afterEach(() => {
 });
 
 describe("useDanmakuRuntime room batches", () => {
+  test("keeps interaction details for statistics in the shared history", () => {
+    const { result } = renderHook(() => useDanmakuRuntime({
+      config: DEFAULT_APP_CONFIG, roomSessions: CONNECTED_SESSIONS, stage: stageRows(3), windowLabel: "main",
+    }));
+    act(() => enqueueBatch(result.current, [
+      { ...unknownDanmaku("sc"), kind: "super_chat", superChatPrice: 30 },
+      { ...unknownDanmaku("gift"), kind: "gift", giftName: "小花花", giftCount: 4 },
+      { ...unknownDanmaku("guard"), kind: "guard", guardLevel: 2 },
+    ]));
+    expect(historySnapshot(result.current)).toMatchObject([
+      { kind: "super_chat", superChatPrice: 30 },
+      { kind: "gift", giftName: "小花花", giftCount: 4 },
+      { kind: "guard", guardLevel: 2 },
+    ]);
+  });
+
   test("counts hidden message types but excludes blocked senders from stats", () => {
     const config = configWithRules([uidRule("hide")]);
     config.messageDisplay = { ...config.messageDisplay, showGift: false };

@@ -345,9 +345,8 @@ pub(crate) fn encode_wbi_component(value: &str) -> String {
     utf8_percent_encode(value, WBI_ENCODE_SET).to_string()
 }
 
-pub(crate) fn response_preview(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    text.chars().take(160).collect()
+pub(crate) fn response_size_summary(bytes: &[u8]) -> String {
+    format!("<response body omitted; {} bytes>", bytes.len())
 }
 
 pub(crate) fn cached_anchor_name(uid: u64) -> Option<String> {
@@ -456,5 +455,15 @@ mod tests {
         for forbidden in ["generation", "anchorUid", "cookie", "token"] {
             assert!(value.get(forbidden).is_none());
         }
+    }
+
+    #[test]
+    fn response_size_summary_omits_response_body() {
+        let body = "SESSDATA=secret\n用户正文";
+        let summary = response_size_summary(body.as_bytes());
+
+        assert_eq!(summary, "<response body omitted; 28 bytes>");
+        assert!(!summary.contains("secret"));
+        assert!(!summary.contains("用户正文"));
     }
 }

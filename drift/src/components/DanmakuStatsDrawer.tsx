@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BarChart3, ChevronRight, Clock3, Copy, Gift, Hash, LayoutGrid, MessageSquareText, Ship, Star, Users, X } from "lucide-react";
 import type { HistoryFeed } from "../utils/danmakuHistory";
 import { Moments, StatsDetails, type Detail, type Inspect } from "./StatsDetails";
@@ -131,6 +131,17 @@ function RoomComparison({ rooms, snapshots, online, select }: {
   </section>;
 }
 
+function RecentHeader({ kind, stats, inspect }: {
+  kind: "super_chat" | "gift" | "guard"; stats: Stats; inspect: Inspect;
+}) {
+  const [title, label] = { super_chat: ["最近留言", "SC 留言"], gift: ["最近送礼", "送礼记录"], guard: ["上舰记录", "大航海记录"] }[kind];
+  const count = stats.kindCounts[kind];
+  return <h3>{title}{count > 0 && <button type="button" className="stats-accent" aria-label={`查看更多${label}`}
+    onClick={() => inspect({ title: label, count, filter: { type: "interaction", kind } })}>
+    查看更多<ChevronRight size={13} />
+  </button>}</h3>;
+}
+
 function SuperChats({ stats, inspect }: { stats: Stats; inspect: Inspect }) {
   const { sc, kindCounts } = stats;
   const missing = kindCounts.super_chat - sc.priced;
@@ -144,7 +155,7 @@ function SuperChats({ stats, inspect }: { stats: Stats; inspect: Inspect }) {
         label={priceTierLabel(index)} />)}
     </section>
     <section className="stats-section">
-      <h3>最近留言<small>最多 10 条</small></h3>
+      <RecentHeader kind="super_chat" stats={stats} inspect={inspect} />
       {!sc.recent.length && <p className="stats-empty">暂无醒目留言</p>}
       {sc.recent.map((item, index) => <div key={index} className="stats-comment">
         <div className="stats-row"><small>{time(item.timestamp)}</small><span className="truncate" title={item.user}>{item.user}</span>
@@ -156,7 +167,7 @@ function SuperChats({ stats, inspect }: { stats: Stats; inspect: Inspect }) {
   </>;
 }
 
-function Guards({ stats }: { stats: Stats }) {
+function Guards({ stats, inspect }: { stats: Stats; inspect: Inspect }) {
   const { guards } = stats;
   const unknown = stats.kindCounts.guard - guards[1].count - guards[2].count - guards[3].count;
   return <>
@@ -168,7 +179,7 @@ function Guards({ stats }: { stats: Stats }) {
       </div>)}
     </div>
     <small>按上舰消息计次，各等级单独去重，不代表购买月数。{unknown > 0 && `另有 ${unknown} 次等级未知。`}</small>
-    <section className="stats-section"><h3>上舰记录<small>最近 10 条</small></h3>
+    <section className="stats-section"><RecentHeader kind="guard" stats={stats} inspect={inspect} />
       {!guards.recent.length && <p className="stats-empty">暂无上舰记录</p>}
       {guards.recent.map(({ level, user, timestamp }, index) => <div className="stats-row" key={index}>
         <small>{time(timestamp)}</small><span className="truncate" title={user}>{user}</span>
@@ -228,6 +239,8 @@ export function DanmakuStatsDrawer(props: DanmakuStatsDrawerProps) {
 
 function StatsDrawer({ onClose, roomSources, snapshots, onlineCounts, feed }: DanmakuStatsDrawerProps) {
   const [detail, setDetail] = useState<Detail>();
+  const overview = useRef<HTMLDivElement>(null);
+  const returnPosition = useRef<{ element: HTMLDivElement; top: number } | null>(null);
   const [selected, setSelected] = useState<number | "all">("all");
   const [page, setPage] = useState<keyof typeof pages>("概览");
   const [interaction, setInteraction] = useState<Interaction>("SC");
@@ -247,7 +260,14 @@ function StatsDrawer({ onClose, roomSources, snapshots, onlineCounts, feed }: Da
   const stats = selected === "all" ? snapshots.all : snapshots.byRoom[selected] ?? createEmptyStatsSnapshot(snapshots.all.startedAt);
   const online = selected === "all" ? (current.size ? [...current.values()].reduce((sum, count) => sum + count, 0) : "—") : current.get(selected) ?? "—";
   const { gifts } = stats;
+  useLayoutEffect(() => {
+    if (detail) return;
+    const saved = returnPosition.current;
+    if (saved && saved.element === overview.current) saved.element.scrollTop = saved.top;
+    returnPosition.current = null;
+  }, [detail]);
   function inspect(next?: Detail) {
+    if (next && overview.current) returnPosition.current = { element: overview.current, top: overview.current.scrollTop };
     if (!next || "summary" in next) return setDetail(next);
     const until = Math.min(stats.updatedAt + 1, next.filter.until ?? Infinity);
     setDetail({ ...next, filter: { ...next.filter, until } });
@@ -273,7 +293,7 @@ function StatsDrawer({ onClose, roomSources, snapshots, onlineCounts, feed }: Da
           return <button key={label} type="button" aria-pressed={page === label} onClick={() => { inspect(undefined); setPage(label); }}><Icon size={14} />{label}</button>;
         })}
       </nav>
-      <div className="overlay-drawer-scroll overlay-stats-scroll min-h-0 overflow-y-auto" key={`${selected}-${page}`} style={detail ? {display: "none"} : undefined}>
+      <div ref={overview} className="overlay-drawer-scroll overlay-stats-scroll min-h-0 overflow-y-auto" key={`${selected}-${page}`} style={detail ? {display: "none"} : undefined}>
         {page === "概览" && <Overview stats={stats} online={online} single={selected !== "all"} inspect={inspect} open={item => { setInteraction(item); setPage("互动"); }} />}
         {page === "概览" && selected === "all" && rooms.size > 1 &&
           <RoomComparison rooms={[...rooms.values()]} snapshots={snapshots} online={current} select={setSelected} />}
@@ -283,9 +303,17 @@ function StatsDrawer({ onClose, roomSources, snapshots, onlineCounts, feed }: Da
           {interaction === "礼物" && <>
             <Metrics values={{ 礼物件数: gifts.count, 送礼人数: gifts.users, 送礼次数: stats.kindCounts.gift, 礼物种类: gifts.types }} />
             <Ranking title="热门礼物" items={gifts.popular} unit="件" />
+            <section className="stats-section">
+              <RecentHeader kind="gift" stats={stats} inspect={inspect} />
+              {!gifts.recent.length && <p className="stats-empty">暂无送礼记录</p>}
+              {gifts.recent.map(({ timestamp, user, name, count }, index) => <div className="stats-row" key={index}>
+                <small>{time(timestamp)}</small><span className="truncate" title={user}>{user}</span>
+                <b className="truncate" title={name}>{name}</b>× {format(count)}
+              </div>)}
+            </section>
             <Ranking title="送礼排行" items={gifts.leaders} unit="件" inspect={inspect} />
           </>}
-          {interaction === "大航海" && <Guards stats={stats} />}
+          {interaction === "大航海" && <Guards stats={stats} inspect={inspect} />}
         </>}
         {page === "观众" && <Audience stats={stats} inspect={inspect} />}
         {page === "热词" && <WordAnalysis stats={stats} inspect={inspect} />}

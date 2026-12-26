@@ -1,5 +1,5 @@
 use super::types::{
-    cache_anchor_name, cached_anchor_name, response_preview, ApiResponse, BuvidData, DanmuInfo,
+    cache_anchor_name, cached_anchor_name, response_size_summary, ApiResponse, BuvidData, DanmuInfo,
     DeviceCookie, MasterInfoData, NavData, RoomBaseInfoData, RoomInfoByRoom, RoomInitData,
     SpaceInfo, BROWSER_USER_AGENT, BUVID_URL, DANMU_INFO_URL, NAV_URL, ROOM_BASE_INFO_URL,
     ROOM_INFO_URL, ROOM_INIT_URL, SPACE_INFO_URL,
@@ -130,16 +130,16 @@ pub(crate) async fn fetch_room_info(room_id: u64, cookie: &str) -> Result<RoomIn
         return Err(format!(
             "直播间信息 HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response =
         serde_json::from_slice::<ApiResponse<RoomInfoByRoom>>(&bytes).map_err(|error| {
             format!(
-                "直播间信息 JSON 解析失败：{}；响应片段：{}",
+                "直播间信息 JSON 解析失败：{}；响应大小：{}",
                 error,
-                response_preview(&bytes)
+                response_size_summary(&bytes)
             )
         })?;
 
@@ -237,16 +237,16 @@ pub(crate) async fn fetch_room_base_anchor_name(
         return Err(format!(
             "直播间基础信息 HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response =
         serde_json::from_slice::<ApiResponse<RoomBaseInfoData>>(&bytes).map_err(|error| {
             format!(
-                "直播间基础信息 JSON 解析失败：{}；响应片段：{}",
+                "直播间基础信息 JSON 解析失败：{}；响应大小：{}",
                 error,
-                response_preview(&bytes)
+                response_size_summary(&bytes)
             )
         })?;
 
@@ -305,15 +305,15 @@ pub(crate) async fn fetch_danmu_info_with_params(
         return Err(format!(
             "getDanmuInfo HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response = serde_json::from_slice::<ApiResponse<DanmuInfo>>(&bytes).map_err(|error| {
         format!(
-            "getDanmuInfo JSON 解析失败：{}；响应片段：{}",
+            "getDanmuInfo JSON 解析失败：{}；响应大小：{}",
             error,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         )
     })?;
 
@@ -399,15 +399,15 @@ pub(crate) async fn fetch_wbi_mixin_key(cookie: &str) -> Result<String, String> 
         return Err(format!(
             "WBI nav HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response = serde_json::from_slice::<ApiResponse<NavData>>(&bytes).map_err(|error| {
         format!(
-            "WBI nav JSON 解析失败：{}；响应片段：{}",
+            "WBI nav JSON 解析失败：{}；响应大小：{}",
             error,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         )
     })?;
 
@@ -444,16 +444,16 @@ pub(crate) async fn fetch_room_init(room_id: u64) -> Result<RoomInitData, String
         return Err(format!(
             "room_init HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response =
         serde_json::from_slice::<ApiResponse<RoomInitData>>(&bytes).map_err(|error| {
             format!(
-                "room_init JSON 解析失败：{}；响应片段：{}",
+                "room_init JSON 解析失败：{}；响应大小：{}",
                 error,
-                response_preview(&bytes)
+                response_size_summary(&bytes)
             )
         })?;
 
@@ -492,15 +492,15 @@ pub(crate) async fn fetch_anchor_name(uid: u64, cookie: &str) -> Result<String, 
         return Err(format!(
             "主播信息 HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response = serde_json::from_slice::<ApiResponse<SpaceInfo>>(&bytes).map_err(|error| {
         format!(
-            "主播信息 JSON 解析失败：{}；响应片段：{}",
+            "主播信息 JSON 解析失败：{}；响应大小：{}",
             error,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         )
     })?;
 
@@ -542,15 +542,15 @@ pub(crate) async fn fetch_buvid() -> Result<DeviceCookie, String> {
         return Err(format!(
             "buvid HTTP {}：{}",
             status,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         ));
     }
 
     let response = serde_json::from_slice::<ApiResponse<BuvidData>>(&bytes).map_err(|error| {
         format!(
-            "buvid JSON 解析失败：{}；响应片段：{}",
+            "buvid JSON 解析失败：{}；响应大小：{}",
             error,
-            response_preview(&bytes)
+            response_size_summary(&bytes)
         )
     })?;
 

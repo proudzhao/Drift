@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, ChevronRight, Copy, Ship, Star, TrendingUp, Zap } from "lucide-react";
-import type { HistoryDetail, HistoryFeed, HistoryMessage } from "../utils/danmakuHistory";
+import type { HistoryDetail, HistoryFeed } from "../utils/danmakuHistory";
+import type { LiveMessageKind } from "../types/danmaku";
+import { StatsHistory } from "./StatsHistory";
 import type { DanmakuStatsSnapshot, Viewer } from "../utils/danmakuStats";
 import type { statsSummary } from "../utils/statsSummary";
 
@@ -8,7 +10,7 @@ const format = new Intl.NumberFormat("zh-CN").format;
 const time = (timestamp: number) => new Date(timestamp).toTimeString().slice(0, 8);
 const levels = { 1: "总督", 2: "提督", 3: "舰长" };
 type Stats = DanmakuStatsSnapshot;
-type RecordDetail = { title: string; filter: HistoryDetail; viewer?: Viewer; body?: string; roomId?: number };
+type RecordDetail = { title: string; filter: HistoryDetail; viewer?: Viewer; body?: string; roomId?: number; count?: number };
 type SummaryVersions = ReturnType<typeof statsSummary>;
 export type Detail = RecordDetail | { summary: SummaryVersions };
 export type Inspect = (detail: Detail) => void;
@@ -65,12 +67,15 @@ function SummaryPreview({ text }: { text: string }) {
   </>;
 }
 
+const kinds = { all: "全部", danmaku: "弹幕", super_chat: "SC", gift: "礼物", guard: "大航海" };
+
 function Records({ detail, feed, room }: { detail: RecordDetail; feed?: HistoryFeed; room: number | "all" }) {
-  const [rows, setRows] = useState<HistoryMessage[]>();
-  const { viewer, filter, body, roomId } = detail;
-  useEffect(() => feed?.({ query: "", roomId: roomId ?? room, anchor: null, detail: filter }, page => {
-    setRows(page.messages);
-  }), [feed, roomId, room, filter]);
+  const [kind, setKind] = useState<LiveMessageKind | "all">("all");
+  const [oldestFirst, setOldestFirst] = useState(false);
+  const { viewer, filter, body, roomId, count } = detail;
+  const request = useMemo(() => ({ query: "", roomId: roomId ?? room, oldestFirst,
+    detail: filter.type === "viewer" && kind !== "all" ? { ...filter, kind } : filter,
+  }), [roomId, room, oldestFirst, filter, kind]);
   return <>
     {viewer && <div className="stats-metrics" data-columns="4">
       <div><span>发言</span><strong>{format(viewer.messages)}</strong></div>
@@ -79,28 +84,29 @@ function Records({ detail, feed, room }: { detail: RecordDetail; feed?: HistoryF
       <div><span>分级上舰</span><strong>{format(viewer.guards)}</strong></div>
     </div>}
     {body && <div className="stats-excerpt">{body}</div>}
-    <section className="stats-section">
-      <h3>历史弹幕<small>{filter.type === "moment" ? "相关 1 分钟" : "匹配记录"} · 最多 6 条</small></h3>
-      {feed && !rows && <p className="stats-empty">正在读取历史…</p>}
-      {(!feed || rows?.length === 0) && <p className="stats-empty">当前历史中没有匹配记录</p>}
-      {rows?.map((row, index) => <div className="stats-comment" key={index}>
-        <div className="stats-row"><b className="truncate">{row.user}</b>
-          <span className="truncate">{room === "all" && (row.sourceAnchorName || (row.sourceRoomId ? `房间 ${row.sourceRoomId}` : "模拟"))}</span>
-          <small>{time(row.timestamp)}</small></div>
-        <p>{row.text}</p>
-      </div>)}
+    <section className="stats-section stats-history">
+      {filter.type === "viewer" && <div className="stats-choices" role="group" aria-label="筛选消息类型">
+        {(Object.keys(kinds) as (keyof typeof kinds)[]).map(value => <button type="button" key={value}
+          aria-pressed={value === kind} onClick={() => setKind(value)}>{kinds[value]}</button>)}
+      </div>}
+      <h3>{filter.type === "moment" ? "相关 1 分钟" : "历史记录"}
+        <button type="button" className="stats-accent" onClick={() => setOldestFirst(!oldestFirst)}>
+          {oldestFirst ? "最早优先 ↑" : "最新优先 ↓"}
+        </button>
+      </h3>
+      <StatsHistory key={`${kind}-${oldestFirst}`} feed={feed} request={request} count={count} />
     </section>
-    <small>仅显示打开时仍保留的历史，已淘汰或关闭显示的消息可能不在其中。</small>
   </>;
 }
 
 export function StatsDetails({ detail, feed, room, back }: {
   detail: Detail; feed?: HistoryFeed; room: number | "all"; back: () => void;
 }) {
-  return <div className="overlay-drawer-scroll overlay-stats-scroll" aria-label="统计详情">
+  const title = "summary" in detail ? "本次统计摘要" : detail.title;
+  return <div className="overlay-drawer-scroll overlay-stats-scroll stats-detail" aria-label="统计详情">
     <div className="stats-detail-header">
       <button type="button" className="stats-accent" onClick={back}><ArrowLeft size={14} />返回</button>
-      <strong>{"summary" in detail ? "本次统计摘要" : detail.title}</strong>
+      <strong className="truncate" title={title}>{title}</strong>
     </div>
     {"summary" in detail ? <Summary versions={detail.summary} /> : <Records detail={detail} feed={feed} room={room} />}
   </div>;

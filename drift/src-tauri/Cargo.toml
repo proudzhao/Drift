@@ -1,6 +1,6 @@
 [package]
 name = "drift"
-version = "1.3.2"
+version = "1.3.3"
 description = "Let comments drift across your desktop."
 authors = ["proudzhao"]
 edition = "2021"

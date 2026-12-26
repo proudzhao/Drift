@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import { DanmakuStatsDrawer, kindSharePercent } from "./DanmakuStatsDrawer";
@@ -257,6 +257,10 @@ test("opens scoped moments, viewers and phrases and restores the selected rankin
   await click(/听众/);
   expect(details()).toHaveTextContent("已知 SC¥200");
   expect(details()).not.toHaveTextContent("快照之后");
+  await user.click(within(details()).getByRole("button", { name: "SC" }));
+  expect(details()).toHaveTextContent("可回看 1 条");
+  expect(details()).toHaveTextContent("感谢");
+  expect(details()).not.toHaveTextContent("另一间");
   await click("返回");
   expect(screen.getByRole("button", { name: "SC 榜" })).toHaveAttribute("aria-pressed", "true");
   await click("热词");
@@ -353,7 +357,7 @@ test("navigates interaction cards, audience rankings and recent words", async ()
   await user.click(screen.getByRole("button", { name: /大航海/ }));
   expect(screen.getAllByText("提督")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "礼物" }));
-  expect(screen.getByText("小花花")).toBeVisible();
+  expect(screen.getAllByText("小花花")).toHaveLength(2);
   await user.click(screen.getByRole("button", { name: "SC" }));
   expect(screen.getByText("加油")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "观众" }));
@@ -361,4 +365,71 @@ test("navigates interaction cards, audience rankings and recent words", async ()
   expect(screen.getByText("¥200")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "热词" }));
   expect(screen.getByText("花火")).toBeVisible();
+});
+
+test("pages scoped SC history in both directions and restores interaction scroll", async () => {
+  const user = userEvent.setup();
+  const states = createScopedStatsState(1);
+  const rows = Array.from({ length: 131 }, (_, index) => ({
+    id: String(index), sourceRoomId: 6, kind: "super_chat" as const, user: "听众", text: `留言 ${index}`,
+    timestamp: index + 2, superChatPrice: 30,
+  }));
+  appendScopedStats(states, rows, 150);
+  const history = historyFrom([...rows.slice(1), { ...rows[0], sourceRoomId: 7 }]);
+  render(<DanmakuStatsDrawer onClose={vi.fn()} roomSources={ROOM_SOURCES} feed={history.subscribe}
+    snapshots={buildScopedStatsSnapshots(states, 200)} />);
+  await user.selectOptions(screen.getByLabelText("筛选直播间"), "6");
+  const click = (name: RegExp | string) => user.click(screen.getByRole("button", { name }));
+  await click("互动");
+  const preview = screen.getByText("留言 130").closest<HTMLElement>(".overlay-stats-scroll")!;
+  expect(preview.querySelectorAll(".stats-comment")).toHaveLength(10);
+  preview.scrollTop = 224;
+  await click("查看更多SC 留言");
+  const detail = screen.getByLabelText("统计详情");
+  const comments = () => detail.querySelectorAll(".stats-comment");
+  expect(detail).toHaveTextContent("本次累计 131 条 · 可回看 130 条");
+  expect(comments()).toHaveLength(30);
+  expect(comments()[0]).toHaveTextContent("SC ¥30留言 130");
+  fireEvent.scroll(detail, { target: { scrollTop: 900 } });
+  expect(comments()).toHaveLength(60);
+  await click("加载更多");
+  await click("加载更多");
+  expect(comments()).toHaveLength(90);
+  expect(comments()[0]).toHaveTextContent("留言 100");
+  await click("加载上一页");
+  expect(comments()[0]).toHaveTextContent("留言 130");
+  await click(/最新优先/);
+  expect(comments()[0].querySelector("p")).toHaveTextContent(/^留言 1$/);
+  preview.scrollTop = 0;
+  await click("返回");
+  expect(preview.scrollTop).toBe(224);
+  expect(screen.getByLabelText("筛选直播间")).toHaveValue("6");
+  await click("查看更多SC 留言");
+  await user.selectOptions(screen.getByLabelText("筛选直播间"), "all");
+  expect(screen.queryByLabelText("统计详情")).not.toBeInTheDocument();
+  expect(screen.getByText("留言 130").closest(".overlay-stats-scroll")?.scrollTop).toBe(0);
+});
+
+test("shows gift quantities and guard levels beyond the ten latest events", async () => {
+  const user = userEvent.setup();
+  const states = createScopedStatsState(1);
+  const rows = Array.from({ length: 12 }, (_, index) => {
+    const base = { user: "听众", text: "互动", timestamp: 2, sourceRoomId: 6 };
+    return [
+      { ...base, id: `gift${index}`, kind: "gift" as const, giftName: "小花花", giftCount: 7 },
+      { ...base, id: `guard${index}`, kind: "guard" as const, guardLevel: 2 as const },
+    ];
+  }).flat();
+  appendScopedStats(states, rows, 2);
+  render(<DanmakuStatsDrawer onClose={vi.fn()} roomSources={ROOM_SOURCES} feed={historyFrom(rows).subscribe}
+    snapshots={buildScopedStatsSnapshots(states, 3)} />);
+  const click = (name: string) => user.click(screen.getByRole("button", { name }));
+  await click("互动");
+  await click("礼物");
+  await click("查看更多送礼记录");
+  expect(within(screen.getByLabelText("统计详情")).getAllByText("小花花 × 7")).toHaveLength(12);
+  await click("返回");
+  await click("大航海");
+  await click("查看更多大航海记录");
+  expect(within(screen.getByLabelText("统计详情")).getAllByText("提督")).toHaveLength(12);
 });

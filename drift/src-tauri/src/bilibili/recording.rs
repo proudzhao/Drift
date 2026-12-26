@@ -435,7 +435,11 @@ impl DanmakuRecorder {
                     {
                         return Ok(WorkerBatchOutcome::Discarded);
                     }
-                    inner.state.state = DanmakuRecordingState::Recording;
+                    inner.state.state = if next_active_files.is_empty() {
+                        DanmakuRecordingState::Waiting
+                    } else {
+                        DanmakuRecordingState::Recording
+                    };
                     inner.state.error_message = None;
                     inner.state.active_files = next_active_files;
                     inner.state.clone()
@@ -797,11 +801,12 @@ impl RecordingWriter {
         };
 
         if needs_open {
-            fs::create_dir_all(&self.base_dir).await?;
+            let date_dir = self.base_dir.join(&key.0);
+            fs::create_dir_all(&date_dir).await?;
             let file = OpenOptions::new()
                 .create(true)
                 .append(true)
-                .open(self.base_dir.join(&file_name))
+                .open(date_dir.join(&file_name))
                 .await?;
             self.active_files.insert(
                 room_id,
@@ -814,6 +819,12 @@ impl RecordingWriter {
             );
         }
 
+        let ends_session = matches!(
+            entry,
+            RecordContent::Connection(
+                ConnectionEvent::Disconnected | ConnectionEvent::ReconnectStopped
+            )
+        );
         let content = match entry {
             RecordContent::Messages(messages) => messages
                 .iter()
@@ -830,10 +841,14 @@ impl RecordingWriter {
             .expect("recording file is open");
         active_file.file.write_all(content.as_bytes()).await?;
         active_file.file.flush().await?;
-        self.next_use = self.next_use.wrapping_add(1);
-        active_file.last_used = self.next_use;
+        if ends_session {
+            self.active_files.remove(&room_id);
+        } else {
+            self.next_use = self.next_use.wrapping_add(1);
+            active_file.last_used = self.next_use;
+        }
 
-        Ok(active_file.file_name.clone())
+        Ok(file_name)
     }
 }
 
@@ -960,7 +975,7 @@ mod tests {
         }
         let read = |room| {
             let name = record_file_name(room, Some("主播"), at(14, 0));
-            std::fs::read_to_string(temp.path().join(name)).unwrap()
+            std::fs::read_to_string(temp.path().join("2026-08-23").join(name)).unwrap()
         };
         assert_eq!(
             read(6),
@@ -977,6 +992,55 @@ mod tests {
             read(7),
             "[14:01:00] [系统] 已连接直播间\n[15:00:00] [系统] 已断开直播间连接\n"
         );
+    }
+
+    #[tokio::test]
+    async fn ending_sessions_updates_active_files_and_returns_to_waiting() {
+        use ConnectionEvent::*;
+        let temp = tempdir().unwrap();
+        let (sender, mut receiver) = mpsc::channel(1);
+        let recorder = DanmakuRecorder::with_sender(true, sender, temp.path().to_path_buf()).await;
+        let at = Local::now();
+        for (room, event, expected_rooms) in [
+            (6, Connected, vec![6]),
+            (7, Connected, vec![6, 7]),
+            (6, Disconnected, vec![7]),
+            (7, Disconnected, vec![]),
+            (6, Connected, vec![6]),
+            (6, Interrupted, vec![6]),
+            (6, ReconnectStopped, vec![]),
+        ] {
+            let outcome = recorder
+                .try_record_outcome(room, Some("主播"), at, RecordContent::Connection(event))
+                .unwrap();
+            assert!(outcome.accepted);
+            let change = expect_written_batch(&recorder, receiver.try_recv().unwrap()).await;
+            let status = recorder.snapshot().unwrap();
+            if event != Interrupted {
+                assert_eq!(change.as_ref(), Some(&status));
+            }
+            assert!(status.enabled);
+            assert_eq!(
+                status.state,
+                if expected_rooms.is_empty() {
+                    DanmakuRecordingState::Waiting
+                } else {
+                    DanmakuRecordingState::Recording
+                }
+            );
+            assert_eq!(
+                recorder.writer_active_file_count().await,
+                expected_rooms.len()
+            );
+            assert_eq!(
+                status
+                    .active_files
+                    .iter()
+                    .map(|file| file.room_id)
+                    .collect::<Vec<_>>(),
+                expected_rooms
+            );
+        }
     }
 
     #[tokio::test]
@@ -1084,7 +1148,7 @@ mod tests {
         assert_eq!(first_name, "2026-08-23-6-示例主播.txt");
         assert_eq!(second_name, first_name);
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join(&first_name))
+            tokio::fs::read_to_string(temp.path().join("2026-08-23").join(&first_name))
                 .await
                 .expect("read record"),
             "[20:15:03] 张三：第一条\n[20:15:03] 李四：第二条\n"
@@ -1112,7 +1176,7 @@ mod tests {
 
         assert_eq!(writer.active_files.len(), 2);
         assert!(
-            std::fs::read_to_string(temp.path().join("2026-08-27-6-主播甲.txt"))
+            std::fs::read_to_string(temp.path().join("2026-08-27/2026-08-27-6-主播甲.txt"))
                 .expect("room 6 file")
                 .contains("第三条")
         );
@@ -1144,7 +1208,7 @@ mod tests {
         assert!(writer.active_files.contains_key(&2));
         assert!(writer.active_files.contains_key(&6));
         assert!(
-            std::fs::read_to_string(temp.path().join("2026-08-27-1-主播.txt"))
+            std::fs::read_to_string(temp.path().join("2026-08-27/2026-08-27-1-主播.txt"))
                 .expect("evicted room file")
                 .contains("首条")
         );
@@ -1193,25 +1257,25 @@ mod tests {
         assert_eq!(next_room_name, "2026-08-24-7-示例主播.txt");
         assert_eq!(renamed_anchor, "2026-08-24-7-新主播名.txt");
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join("2026-08-23-6-示例主播.txt"))
+            tokio::fs::read_to_string(temp.path().join("2026-08-23/2026-08-23-6-示例主播.txt"))
                 .await
                 .expect("read first day"),
             "[23:59:59] 张三：第一天\n"
         );
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join(next_day_name))
+            tokio::fs::read_to_string(temp.path().join("2026-08-24").join(next_day_name))
                 .await
                 .expect("read second day"),
             "[00:00:01] 张三：第二天\n"
         );
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join(next_room_name))
+            tokio::fs::read_to_string(temp.path().join("2026-08-24").join(next_room_name))
                 .await
                 .expect("read second room"),
             "[00:00:01] 李四：另一个房间\n"
         );
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join(renamed_anchor))
+            tokio::fs::read_to_string(temp.path().join("2026-08-24").join(renamed_anchor))
                 .await
                 .expect("read renamed anchor"),
             "[00:00:01] 王五：主播改名\n"
@@ -1219,9 +1283,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn leaves_legacy_room_only_file_untouched() {
+    async fn leaves_existing_root_files_untouched() {
         let temp = tempdir().expect("temp dir");
         let legacy = temp.path().join("2026-08-23-6.txt");
+        let flat_file = temp.path().join("2026-08-23-6-示例主播.txt");
+        tokio::fs::write(&flat_file, "原目录记录\n").await.unwrap();
         tokio::fs::write(&legacy, "旧记录\n")
             .await
             .expect("seed legacy file");
@@ -1241,7 +1307,11 @@ mod tests {
             "旧记录\n"
         );
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join(file_name))
+            tokio::fs::read_to_string(flat_file).await.unwrap(),
+            "原目录记录\n"
+        );
+        assert_eq!(
+            tokio::fs::read_to_string(temp.path().join("2026-08-23").join(file_name))
                 .await
                 .expect("read named record"),
             "[20:15:03] 张三：新记录\n"
@@ -1624,7 +1694,7 @@ mod tests {
         let _ = expect_written_batch(&recorder, fourth).await;
 
         assert_eq!(
-            tokio::fs::read_to_string(temp.path().join("2026-08-23-6-示例主播.txt"))
+            tokio::fs::read_to_string(temp.path().join("2026-08-23/2026-08-23-6-示例主播.txt"))
                 .await
                 .expect("read record"),
             "[20:15:03] 张三：第一批\n[20:15:03] 赵六：第四批\n"

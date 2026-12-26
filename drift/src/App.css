@@ -159,31 +159,32 @@ button {
 }
 
 .danmaku-room-source {
-  --danmaku-room-source-accent: #42d7e8;
+  --danmaku-room-source-accent: #68d4de;
 
+  position: relative;
   display: inline-block;
+  box-sizing: border-box;
   max-width: 8em;
   overflow: hidden;
-  padding: 0.16em 0.42em;
-  border: 1px solid
-    color-mix(in srgb, var(--danmaku-room-source-accent) 68%, transparent);
-  border-radius: 3px;
-  color: color-mix(
-    in srgb,
-    var(--danmaku-room-source-accent) 72%,
-    white
-  );
-  background: color-mix(
-    in srgb,
-    var(--danmaku-room-source-accent) 18%,
-    var(--drift-ui-overlay-control)
-  );
-  font-size: 0.66em;
-  font-weight: 750;
+  padding: 0.13em 0.42em 0.13em 0.78em;
+  border-radius: 0.35em;
+  color: #eff4f8;
+  background: rgb(19 30 43 / 82%);
+  font-size: 0.72em;
+  font-weight: 600;
   line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-shadow: none;
+}
+
+.danmaku-room-source::before {
+  content: "";
+  position: absolute;
+  inset: 0.29em auto 0.29em 0.3em;
+  width: 0.2em;
+  border-radius: 1em;
+  background: var(--danmaku-room-source-accent);
 }
 
 .danmaku-emote {
@@ -350,19 +351,19 @@ button {
 }
 
 .danmaku-room-source[data-source-color="1"] {
-  --danmaku-room-source-accent: #f4b74a;
+  --danmaku-room-source-accent: #f4bf70;
 }
 
 .danmaku-room-source[data-source-color="2"] {
-  --danmaku-room-source-accent: #a78bfa;
+  --danmaku-room-source-accent: #b6a0ff;
 }
 
 .danmaku-room-source[data-source-color="3"] {
-  --danmaku-room-source-accent: #fb7185;
+  --danmaku-room-source-accent: #ff92a1;
 }
 
 .danmaku-room-source[data-source-color="4"] {
-  --danmaku-room-source-accent: #4ade80;
+  --danmaku-room-source-accent: #83d993;
 }
 
 .vertical-chat-message .danmaku-content {
@@ -372,7 +373,7 @@ button {
 
 .vertical-chat-message .danmaku-room-source {
   margin-right: 0.3em;
-  vertical-align: 0.08em;
+  vertical-align: middle;
 }
 
 .vertical-chat-message .danmaku-text-segment,

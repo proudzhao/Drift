@@ -397,6 +397,9 @@ export function useDanmakuRuntime({
     history.append(messages.map(msg => ({
       id: msg.id,
       kind: msg.kind,
+      ...(msg.kind === "super_chat" && { superChatPrice: msg.superChatPrice }),
+      ...(msg.kind === "gift" && { giftName: msg.giftName, giftCount: msg.giftCount }),
+      ...(msg.kind === "guard" && { guardLevel: msg.guardLevel }),
       sourceAnchorName: msg.sourceAnchorName,
       sourceFanMedalName: msg.sourceFanMedalName,
       sourceRoomId: msg.sourceRoomId,
