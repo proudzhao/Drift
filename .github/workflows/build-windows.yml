@@ -2,57 +2,21 @@ name: Build Windows Installer
 
 on:
   workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 运行自动化测试
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
-  build-windows:
+  installers:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: ./.github/actions/desktop-build
         with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: drift/package-lock.json
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: swatinem/rust-cache@v2
-        with:
-          workspaces: "./drift/src-tauri -> target"
-
-      - name: Install dependencies
-        run: npm ci
-        working-directory: drift
-
-      - name: Test Chrome extension bundle
-        run: npm run test:chrome-local
-        working-directory: drift
-
-      - name: Test Windows video receiver and user registration
-        run: cargo test --locked --features chrome-video-probe --lib video
-        working-directory: drift/src-tauri
-
-      - name: Build Tauri (Windows)
-        uses: tauri-apps/tauri-action@v0
-        with:
-          projectPath: drift
-          args: --bundles nsis,msi --no-sign
-
-      - name: Test Windows Chrome host and desktop startup
-        id: smoke
-        run: npm run test:chrome-app
-        working-directory: drift
-
-      - name: Upload Windows installers
-        if: ${{ !cancelled() && (steps.smoke.outcome == 'success' || steps.smoke.outcome == 'failure') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ steps.smoke.outcome == 'success' && 'drift-windows-installers' || 'drift-windows-diagnostic-only' }}
-          if-no-files-found: error
-          path: |
-            drift/src-tauri/target/release/bundle/msi/*.msi
-            drift/src-tauri/target/release/bundle/nsis/*.exe
+          target: installers
+          run_tests: ${{ inputs.run_tests }}

@@ -75,6 +75,20 @@ export function AboutSettings({
           查看发布页
         </Button>
       </>
+    ) : updateState.status === "portable" ? (
+      <>
+        <Button
+          onClick={
+            updateState.portableDownloadUrl ? onInstallUpdate : onCheckUpdate
+          }
+          variant="primary"
+        >
+          {updateState.portableDownloadUrl ? "下载便携版" : "检查更新"}
+        </Button>
+        <Button onClick={() => openUrl(updateState.releaseUrl)}>
+          查看发布页
+        </Button>
+      </>
     ) : undefined;
 
   useEffect(() => {
@@ -97,6 +111,11 @@ export function AboutSettings({
           <div className="mt-1 inline-flex min-w-0 items-center gap-1.5">
             <span className="drift-theme-transition text-[11px] text-[var(--drift-ui-subtle)]">版本</span>
             <DataValue>{appVersion || "未知"}</DataValue>
+            {updateState.portable ? (
+              <span className="drift-data-text rounded border border-drift-line px-1.5 py-0.5 text-[10px] text-[var(--drift-ui-muted)]">
+                便携版
+              </span>
+            ) : null}
           </div>
           <Button
             className="mt-2"
@@ -110,16 +129,30 @@ export function AboutSettings({
       </SettingsSection>
 
       <SettingsSection
-        description="更新只在你确认后下载和安装"
+        description={
+          updateState.portable
+            ? "便携版不会调用安装器，请下载官方 ZIP 后解压到新目录"
+            : "更新只在你确认后下载和安装"
+        }
         title="更新设置"
       >
         <SettingsRow
           control={
             <Button disabled={isBusy} onClick={onCheckUpdate}>
-              {getCheckButtonText(updateState.status)}
+              {getCheckButtonText(
+                updateState.status,
+                updateState.portable === true,
+                Boolean(updateState.portableDownloadUrl),
+              )}
             </Button>
           }
-          description="从 GitHub Releases 检查最新版本"
+          description={
+            updateState.portable
+              ? updateState.portableDownloadUrl
+                ? "打开官方 Windows x64 便携版 ZIP"
+                : "检查最新版本"
+              : "从 GitHub Releases 检查最新版本"
+          }
           label="检查更新"
         />
         <SettingsRow
@@ -203,10 +236,16 @@ function updateStatusTone(status: AppUpdateState["status"]): StatusTone {
   ) {
     return "signal";
   }
+  if (status === "portable") return "signal";
   return "neutral";
 }
 
-function getCheckButtonText(status: AppUpdateState["status"]) {
+function getCheckButtonText(
+  status: AppUpdateState["status"],
+  portable: boolean,
+  hasPortableDownload: boolean,
+) {
+  if (portable) return hasPortableDownload ? "下载便携版" : "检查更新";
   if (status === "checking") return "检查中";
   if (status === "not_available" || status === "error") return "重新检查";
   return "检查更新";
@@ -217,6 +256,7 @@ function getUpdateStatusText(
   progressPercent: number | null,
 ) {
   if (updateState.status === "idle") return "";
+  if (updateState.status === "portable") return "当前为便携版，请下载 ZIP 更新";
   if (updateState.status === "checking") return "正在检查更新";
   if (updateState.status === "not_available") return "已是最新版本";
   if (updateState.status === "available") {

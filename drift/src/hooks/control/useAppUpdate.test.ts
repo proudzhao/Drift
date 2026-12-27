@@ -5,9 +5,58 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { useAppUpdate } from "./useAppUpdate";
 
+const openUrlMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: openUrlMock,
+}));
+
 afterEach(() => {
   clearMocks();
+  openUrlMock.mockReset();
   vi.restoreAllMocks();
+});
+
+test("portable mode opens the official ZIP without using the installer updater", async () => {
+  const checkUpdater = vi.fn();
+  const installUpdater = vi.fn();
+  mockIPC((command) => {
+    if (command === "get_app_version") {
+      return { version: "1.3.4", portable: true };
+    }
+    if (command === "get_portable_update") {
+      return {
+        version: "1.3.5",
+        downloadUrl:
+          "https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64-portable.zip",
+      };
+    }
+    if (command === "check_app_update") {
+      checkUpdater();
+      throw new Error("portable updater must not be called");
+    }
+    if (command === "install_app_update") {
+      installUpdater();
+      throw new Error("portable installer must not be called");
+    }
+  });
+
+  const { result } = renderHook(() => useAppUpdate());
+  await act(async () => {
+    await result.current.checkForUpdate();
+  });
+  expect(result.current.state.status).toBe("portable");
+  expect(result.current.state.portable).toBe(true);
+  expect(result.current.state.latestVersion).toBe("1.3.5");
+  expect(checkUpdater).not.toHaveBeenCalled();
+  expect(installUpdater).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await result.current.installUpdate();
+  });
+  expect(openUrlMock).toHaveBeenCalledWith(
+    "https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64-portable.zip",
+  );
 });
 
 test("waits for user action and resets progress on a fresh download attempt", async () => {

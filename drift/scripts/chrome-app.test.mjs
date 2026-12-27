@@ -9,6 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../src-tauri/', import.meta.url));
+const portable = process.env.DRIFT_TEST_PORTABLE === '1';
+const windowsRoot = portable ? join(process.env.RUNNER_TEMP, 'Drift test', 'Drift') : join(root, 'target/release');
 const bundle = join(root, 'target/release/bundle/macos/drift.app');
 const name = 'app.drift.chrome_video_local';
 const origin = 'chrome-extension://pinnmkoigljndeodpofbbhllkkafpjoa/';
@@ -16,7 +18,7 @@ const origin = 'chrome-extension://pinnmkoigljndeodpofbbhllkkafpjoa/';
 test('Windows release host rejects other origins and returns a framed error when Drift is closed', {
   skip: process.platform !== 'win32',
 }, () => {
-  const executable = join(root, 'target/release/drift.exe');
+  const executable = join(windowsRoot, 'drift.exe');
   const run = caller => {
     const result = spawnSync(executable, [caller, '--parent-window=0'], {
       windowsHide: true, input: '', timeout: 5000,
@@ -65,13 +67,13 @@ test('Windows desktop reaches tray setup and survives the first 8 seconds', {
   skip: process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true',
   timeout: 35000,
 }, async context => {
-  const logs = join(process.env.LOCALAPPDATA, 'com.proudzhao.drift', 'logs');
+  const logs = portable ? join(windowsRoot, 'data/logs') : join(process.env.LOCALAPPDATA, 'com.proudzhao.drift', 'logs');
   const readLogs = () => existsSync(logs) ? readdirSync(logs).sort()
     .filter(file => file.startsWith('drift.log.'))
     .map(file => readFileSync(join(logs, file), 'utf8')).join('') : '';
   const offset = readLogs().length;
   const started = performance.now();
-  const child = spawn(join(root, 'target/release/drift.exe'), [], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(join(windowsRoot, 'drift.exe'), [], { stdio: ['ignore', 'ignore', 'pipe'] });
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
   const exited = once(child, 'exit');

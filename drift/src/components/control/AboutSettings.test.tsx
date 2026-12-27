@@ -140,3 +140,30 @@ test("keeps localized updater errors in a persistent danger banner", () => {
     "text-[var(--drift-ui-danger)]",
   );
 });
+
+test("labels portable builds and offers the ZIP download path", async () => {
+  const user = userEvent.setup();
+  const onCheckUpdate = vi.fn();
+  const onInstallUpdate = vi.fn();
+  render(
+    <AboutSettings
+      onCheckUpdate={onCheckUpdate}
+      onInstallUpdate={onInstallUpdate}
+      onLoadCurrentVersion={vi.fn()}
+      onRestartApp={vi.fn()}
+      onUpdateConfigChange={vi.fn()}
+      updateConfig={{ checkOnStartup: false }}
+      updateState={updateState("portable", {
+        portable: true,
+        portableDownloadUrl:
+          "https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64-portable.zip",
+      })}
+    />,
+  );
+
+  expect(screen.getByText("便携版")).toBeVisible();
+  expect(screen.getByText("当前为便携版，请下载 ZIP 更新")).toBeVisible();
+  const downloadButtons = screen.getAllByRole("button", { name: "下载便携版" });
+  await user.click(downloadButtons[downloadButtons.length - 1]);
+  expect(onInstallUpdate).toHaveBeenCalledOnce();
+});

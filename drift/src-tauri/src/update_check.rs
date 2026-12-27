@@ -1,12 +1,15 @@
 use std::time::{Duration, Instant};
 
+use crate::runtime::RuntimePaths;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{ipc::Channel, Manager, ResourceId, Url, Webview};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use updater_http::redirect::Policy;
 
 const RELEASES: &str = "https://github.com/proudzhao/Drift/releases";
+const RELEASE_MANIFEST: &str =
+    "https://github.com/proudzhao/Drift/releases/latest/download/latest.json";
 const LOCAL_ENDPOINT: &str = "http://127.0.0.1:48765/latest.json";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const SOURCES: &[Source] = &[Source::Github, Source::MirrorOrg, Source::MirrorCom];
@@ -140,6 +143,13 @@ pub struct UpdateInfo {
     body: Option<String>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortableUpdateInfo {
+    pub version: String,
+    pub download_url: String,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "event", content = "data")]
 pub enum DownloadEvent {
@@ -214,6 +224,9 @@ pub async fn check_app_update(webview: Webview) -> Result<Option<UpdateInfo>, &'
     if webview.label() != "control" {
         return Err("not control");
     }
+    if webview.app_handle().state::<RuntimePaths>().is_portable() {
+        return Err("portable updater disabled");
+    }
     let config = webview.config();
     let endpoint = config
         .plugins
@@ -274,6 +287,9 @@ pub async fn install_app_update(
     if webview.label() != "control" {
         return Err("not control");
     }
+    if webview.app_handle().state::<RuntimePaths>().is_portable() {
+        return Err("portable updater disabled");
+    }
     let pending = webview
         .resources_table()
         .take::<PendingUpdate>(rid)
@@ -305,16 +321,112 @@ pub async fn install_app_update(
     })
 }
 
+fn is_release_version(version: &str) -> bool {
+    let mut core_and_metadata = version.split('+');
+    let core_and_prerelease = core_and_metadata.next().unwrap_or_default();
+    let build = core_and_metadata.next();
+    if core_and_metadata.next().is_some() || build.is_some_and(|value| value.is_empty()) {
+        return false;
+    }
+    if let Some(build) = build {
+        if !build.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        }) {
+            return false;
+        }
+    }
+
+    let mut core_and_prerelease = core_and_prerelease.splitn(2, '-');
+    let core = core_and_prerelease.next().unwrap_or_default();
+    let prerelease = core_and_prerelease.next();
+    let core_parts: Vec<_> = core.split('.').collect();
+    if core_parts.len() != 3
+        || !core_parts.iter().all(|part| {
+            !part.is_empty()
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && (part == &"0" || !part.starts_with('0'))
+        })
+    {
+        return false;
+    }
+    prerelease.is_none_or(|value| {
+        !value.is_empty()
+            && value.split('.').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+                    && (part.len() == 1
+                        || !part.starts_with('0')
+                        || !part.bytes().all(|byte| byte.is_ascii_digit()))
+            })
+    })
+}
+
+#[tauri::command]
+pub async fn get_portable_update(webview: Webview) -> Result<PortableUpdateInfo, &'static str> {
+    if webview.label() != "control" {
+        return Err("not control");
+    }
+    if !webview.app_handle().state::<RuntimePaths>().is_portable() {
+        return Err("portable updater unavailable");
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(CHECK_TIMEOUT)
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|_| "portable release unavailable")?;
+    let response = client
+        .get(RELEASE_MANIFEST)
+        .header("Cache-Control", "no-cache")
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::warn!(target: "drift::update", error = %error, "portable release manifest request failed");
+            "portable release unavailable"
+        })?
+        .error_for_status()
+        .map_err(|error| {
+            tracing::warn!(target: "drift::update", error = %error, "portable release manifest returned an error");
+            "portable release unavailable"
+        })?;
+    let manifest = response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| {
+            tracing::warn!(target: "drift::update", error = %error, "portable release manifest is invalid JSON");
+            "portable release unavailable"
+        })?;
+    let version = manifest["version"]
+        .as_str()
+        .filter(|version| is_release_version(version))
+        .ok_or("portable release unavailable")?
+        .to_string();
+    Ok(PortableUpdateInfo {
+        download_url: format!(
+            "{RELEASES}/download/v{version}/drift-{version}-windows-x64-portable.zip"
+        ),
+        version,
+    })
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppVersion {
     pub version: String,
+    pub portable: bool,
 }
 
 #[tauri::command]
 pub fn get_app_version(app: tauri::AppHandle) -> AppVersion {
+    let portable = app.state::<RuntimePaths>().is_portable();
     AppVersion {
         version: app.package_info().version.to_string(),
+        portable,
     }
 }
 
@@ -442,5 +554,20 @@ mod tests {
             "1.2.3",
             100
         ));
+    }
+
+    #[test]
+    fn portable_release_versions_are_strict_semver_like_values() {
+        for version in [
+            "1.3.4",
+            "1.3.4-beta.1",
+            "1.3.4+build.7",
+            "1.3.4-beta.1+build.7",
+        ] {
+            assert!(is_release_version(version), "{version}");
+        }
+        for version in ["1.3", "01.3.4", "1.3.4/../../x", "1.3.4?x", "1.3.4..beta"] {
+            assert!(!is_release_version(version), "{version}");
+        }
     }
 }

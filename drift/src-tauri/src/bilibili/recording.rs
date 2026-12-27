@@ -14,7 +14,6 @@ use super::types::{LiveMessage, LiveMessageKind};
 
 const RECORDING_CHANNEL_CAPACITY: usize = 64;
 const RECORDING_STATUS_EVENT: &str = "danmaku-recording-status";
-const RECORDING_DIR_NAME: &str = "danmaku-records";
 const UNKNOWN_ANCHOR_NAME: &str = "未知主播";
 const MAX_ANCHOR_NAME_CHARS: usize = 80;
 const MAX_ANCHOR_NAME_BYTES: usize = 180;
@@ -603,11 +602,7 @@ pub(crate) fn setup(app: &mut tauri::App) -> Result<(), String> {
     let enabled = crate::app_config::read_app_config(app.handle())?
         .recording
         .enabled;
-    let base_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| format!("记录目录获取失败：{error}"))?
-        .join(RECORDING_DIR_NAME);
+    let base_dir = crate::runtime::runtime_paths(app.handle())?.record_dir(app.handle())?;
     let (sender, receiver) = mpsc::channel(RECORDING_CHANNEL_CAPACITY);
     app.state::<DanmakuRecorder>()
         .configure(enabled, sender, base_dir)?;
@@ -650,11 +645,7 @@ pub async fn retry_danmaku_recording(
 
 #[tauri::command]
 pub fn open_danmaku_record_dir(app: AppHandle) -> Result<(), String> {
-    let record_dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| format!("记录目录获取失败：{error}"))?
-        .join(RECORDING_DIR_NAME);
+    let record_dir = crate::runtime::runtime_paths(&app)?.record_dir(&app)?;
     std::fs::create_dir_all(&record_dir).map_err(|error| format!("记录目录创建失败：{error}"))?;
     app.opener()
         .open_path(record_dir.to_string_lossy().to_string(), None::<&str>)

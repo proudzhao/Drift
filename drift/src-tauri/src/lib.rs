@@ -8,6 +8,7 @@ mod bilibili;
 pub mod chrome_video_host;
 mod chrome_video_setup;
 mod logging;
+pub mod runtime;
 mod system_fonts;
 mod tray;
 mod update_check;
@@ -27,7 +28,7 @@ mod video_danmaku;
 pub mod video_probe;
 mod window_control;
 
-use tauri::Manager;
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 fn start_video_danmaku_overlay(window: tauri::WebviewWindow) -> Result<(), &'static str> {
@@ -54,21 +55,94 @@ async fn open_help_window(app: tauri::AppHandle) {
         // Wait for the window to fully close on all platforms
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    let _ =
-        tauri::WebviewWindowBuilder::new(&app, "help", tauri::WebviewUrl::App("help.html".into()))
-            .title("如何获取房间号")
-            .inner_size(420.0, 480.0)
-            .resizable(false)
-            .center()
-            .build();
+    let mut builder = WebviewWindowBuilder::new(&app, "help", WebviewUrl::App("help.html".into()))
+        .title("如何获取房间号")
+        .inner_size(420.0, 480.0)
+        .resizable(false)
+        .center();
+    if let Ok(runtime) = runtime::runtime_paths(&app) {
+        builder = builder.data_directory(runtime.webview_data_dir(&app).map_err(|error| {
+            tracing::warn!(target: "drift::runtime", error = %error, "failed to resolve help webview data directory");
+            error
+        }).unwrap_or_default());
+    }
+    let _ = builder.build();
 }
 
 fn desktop_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
+fn desktop_context_for_runtime(runtime: &runtime::RuntimePaths) -> tauri::Context<tauri::Wry> {
+    let mut context = desktop_context();
+    if runtime.is_portable() {
+        context.config_mut().app.windows.clear();
+    }
+    context
+}
+
+fn create_portable_windows(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let runtime = app.state::<runtime::RuntimePaths>();
+    if !runtime.is_portable() {
+        return Ok(());
+    }
+    let data_directory = runtime.webview_data_dir(app.handle())?;
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("Drift")
+        .inner_size(1280.0, 220.0)
+        .position(120.0, 120.0)
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(true)
+        .data_directory(data_directory.clone())
+        .build()?;
+    WebviewWindowBuilder::new(app, "control", WebviewUrl::App("index.html".into()))
+        .title("Drift 设置")
+        .inner_size(720.0, 620.0)
+        .center()
+        .transparent(false)
+        .decorations(true)
+        .always_on_top(false)
+        .skip_taskbar(false)
+        .resizable(true)
+        .min_inner_size(440.0, 420.0)
+        .data_directory(data_directory)
+        .build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let runtime = match runtime::RuntimePaths::detect_current() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            runtime::show_startup_error("Drift 无法启动", &error);
+            return;
+        }
+    };
+    if runtime.is_portable() {
+        if let Err(error) = runtime.initialize_portable() {
+            runtime::show_startup_error(
+                "Drift 便携版无法启动",
+                &format!(
+                    "无法在程序目录创建或写入 data/。\n\n请把整个 Drift 文件夹移动到可写目录后重试。\n\n{error}"
+                ),
+            );
+            return;
+        }
+        #[cfg(windows)]
+        if !runtime::webview2_runtime_available() {
+            runtime::show_startup_error(
+                "Drift 缺少 WebView2 Runtime",
+                "未检测到 Microsoft Edge WebView2 Runtime。\n\n请先从微软官网下载并安装 Evergreen Runtime：\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\n安装完成后重新启动 Drift。",
+            );
+            return;
+        }
+    }
+    let context = desktop_context_for_runtime(&runtime);
     let builder = tauri::Builder::default();
     #[cfg(all(
         any(target_os = "macos", windows),
@@ -77,6 +151,7 @@ pub fn run() {
     let builder = builder.manage(chrome_video_host::OverlayReceiver::default());
 
     let app = builder
+        .manage(runtime)
         .manage(bilibili::room_manager::RoomConnectionManager::default())
         .manage(bilibili::filter_runtime::FilterRuntimeState::default())
         .manage(bilibili::send::SendDanmakuState::default())
@@ -87,6 +162,10 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            let runtime = app.state::<runtime::RuntimePaths>();
+            runtime.initialize(app.handle())?;
+            bilibili::session::initialize(&runtime);
+            create_portable_windows(app)?;
             tracing::info!(target: "drift::app", "startup windows created");
             tracing::debug!(target: "drift::update", "tauri updater plugin initialized");
             bilibili::recording::setup(app).inspect_err(|_| {
@@ -187,11 +266,12 @@ pub fn run() {
             bilibili::auth::auth_validate_session,
             bilibili::auth::auth_logout,
             update_check::get_app_version,
+            update_check::get_portable_update,
             update_check::check_app_update,
             update_check::install_app_update,
             open_help_window
         ])
-        .build(desktop_context())
+        .build(context)
         .expect("error while building tauri application");
     if let Err(error) = logging::init(app.handle()) {
         eprintln!("Drift: {error}");

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use super::cookies::BilibiliCookieBundle;
+use crate::runtime::RuntimePaths;
 
 #[cfg(not(target_os = "macos"))]
 use keyring::{Entry, Error as KeyringError};
@@ -8,8 +9,26 @@ use keyring::{Entry, Error as KeyringError};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-const SECRET_SERVICE: &str = "com.proudzhao.drift.bilibili.auth";
 const SECRET_ACCOUNT: &str = "bilibili-cookie-bundle";
+const INSTALLED_SECRET_SERVICE: &str = "com.proudzhao.drift.bilibili.auth";
+static SECRET_SERVICE: OnceLock<String> = OnceLock::new();
+
+fn secret_service() -> &'static str {
+    SECRET_SERVICE
+        .get_or_init(|| INSTALLED_SECRET_SERVICE.to_string())
+        .as_str()
+}
+
+pub(crate) fn initialize(runtime: &RuntimePaths) {
+    if runtime.is_portable() {
+        let _ = SECRET_SERVICE.set(format!(
+            "{INSTALLED_SECRET_SERVICE}.{}",
+            runtime.instance_namespace()
+        ));
+    } else {
+        let _ = SECRET_SERVICE.set(INSTALLED_SECRET_SERVICE.to_string());
+    }
+}
 
 #[derive(Debug, Clone)]
 enum CookieBundleCache {
@@ -95,7 +114,7 @@ fn read_secret_from_store() -> Result<Option<String>, String> {
             "-a",
             SECRET_ACCOUNT,
             "-s",
-            SECRET_SERVICE,
+            secret_service(),
             "-w",
         ])
         .output()
@@ -136,7 +155,7 @@ fn write_secret_to_store(secret: &str) -> Result<(), String> {
         "-a",
         SECRET_ACCOUNT,
         "-s",
-        SECRET_SERVICE,
+        secret_service(),
         "-w",
         secret,
         "-U",
@@ -177,7 +196,7 @@ fn delete_secret_from_store() -> Result<(), String> {
             "-a",
             SECRET_ACCOUNT,
             "-s",
-            SECRET_SERVICE,
+            secret_service(),
         ])
         .output()
         .map_err(|error| format!("删除 Keychain 凭据失败：{}", error))?;
@@ -216,7 +235,7 @@ fn delete_secret_from_store() -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 fn credential() -> Result<Entry, String> {
-    Entry::new(SECRET_SERVICE, SECRET_ACCOUNT)
+    Entry::new(secret_service(), SECRET_ACCOUNT)
         .map_err(|error| format!("初始化系统凭据失败：{}", sanitize_keyring_error(error)))
 }
 

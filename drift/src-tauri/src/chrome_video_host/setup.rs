@@ -26,13 +26,20 @@ type Assets = BTreeMap<String, Vec<u8>>;
 type Receipt = BTreeMap<String, String>;
 
 pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus, String> {
+    let runtime = window.app_handle().state::<crate::runtime::RuntimePaths>();
     #[cfg(target_os = "macos")]
     let data = chrome_data_dir().ok_or("无法定位当前用户的 Chrome 目录")?;
     #[cfg(windows)]
-    let data = window
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| "无法定位 Drift 本机目录")?;
+    let data = if runtime.is_portable() {
+        runtime
+            .config_dir(&window.app_handle())
+            .map_err(|_| "无法定位 Drift 便携配置目录")?
+    } else {
+        window
+            .path()
+            .app_local_data_dir()
+            .map_err(|_| "无法定位 Drift 本机目录")?
+    };
     #[cfg(target_os = "macos")]
     let app_data = window
         .path()
@@ -46,14 +53,21 @@ pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus,
         app_data.join("chrome-extension-preview"),
     );
     #[cfg(not(debug_assertions))]
-    let (source, folder) = (
+    let source = if runtime.is_portable() {
+        runtime.executable_dir().join("chrome-extension")
+    } else {
         window
             .path()
             .resource_dir()
             .map_err(|_| "无法定位应用资源")?
-            .join("chrome-extension"),
-        app_data.join("chrome-extension"),
-    );
+            .join("chrome-extension")
+    };
+    #[cfg(not(debug_assertions))]
+    let folder = if runtime.is_portable() {
+        app_data.join("chrome-video/extension")
+    } else {
+        app_data.join("chrome-extension")
+    };
     let executable = std::env::current_exe().map_err(|_| "无法定位 Drift 应用")?;
     #[cfg(target_os = "macos")]
     let executable = executable
@@ -62,7 +76,11 @@ pub(crate) fn run(window: &WebviewWindow, action: Action) -> Result<SetupStatus,
     let setup = Setup {
         source,
         folder,
-        registration: registration_path(&data),
+        registration: if runtime.is_portable() {
+            data.join("chrome-video/host.json")
+        } else {
+            registration_path(&data)
+        },
         #[cfg(windows)]
         registry: Registration::chrome(),
         manifest: Manifest::new(executable),

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Channel, invoke, Resource } from "@tauri-apps/api/core";
 import type { DownloadEvent } from "@tauri-apps/plugin-updater";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getUpdateErrorMessage } from "../../utils/updateErrorMessage";
 
@@ -20,6 +21,7 @@ export type AppUpdateStatus =
   | "downloading"
   | "installing"
   | "installed"
+  | "portable"
   | "error";
 
 export type AppUpdateState = {
@@ -32,6 +34,8 @@ export type AppUpdateState = {
   totalBytes?: number;
   error: string;
   checkedAt?: number;
+  portable?: boolean;
+  portableDownloadUrl?: string;
 };
 
 export const INITIAL_APP_UPDATE_STATE: AppUpdateState = {
@@ -42,12 +46,17 @@ export const INITIAL_APP_UPDATE_STATE: AppUpdateState = {
   notes: "",
   downloadedBytes: 0,
   error: "",
+  portable: false,
+  portableDownloadUrl: "",
 };
 
 type UseAppUpdateOptions = {
   checkOnStartup?: boolean;
   fallbackReleaseUrl?: string;
 };
+
+type AppVersionInfo = AppVersion & { portable?: boolean };
+type PortableUpdateInfo = { version: string; downloadUrl: string };
 
 export function useAppUpdate({
   checkOnStartup = false,
@@ -75,14 +84,18 @@ export function useAppUpdate({
 
   const loadCurrentVersion = useCallback(async () => {
     try {
-      const result = await invoke<AppVersion>("get_app_version");
+      const result = await invoke<AppVersionInfo>("get_app_version");
+      const portable = result.portable === true;
       setState((current) => ({
         ...current,
         currentVersion: result.version,
+        portable,
+        portableDownloadUrl: portable ? current.portableDownloadUrl : "",
+        status: portable && current.status === "idle" ? "portable" : current.status,
       }));
-      return result.version;
+      return result;
     } catch {
-      return "";
+      return null;
     }
   }, []);
 
@@ -103,7 +116,45 @@ export function useAppUpdate({
     }));
 
     try {
-      const currentVersion = await loadCurrentVersion();
+      const appVersion = await loadCurrentVersion();
+      const currentVersion = appVersion?.version ?? "";
+      if (appVersion?.portable) {
+        try {
+          const portableUpdate = await invoke<PortableUpdateInfo>(
+            "get_portable_update",
+          );
+          setState((current) => ({
+            ...current,
+            status: "portable",
+            currentVersion,
+            latestVersion: portableUpdate.version,
+            notes: "便携版不会使用安装器更新，请退出 Drift 后下载 ZIP 并解压到新目录。",
+            downloadedBytes: 0,
+            totalBytes: undefined,
+            error: "",
+            checkedAt: Date.now(),
+            releaseUrl: fallbackReleaseUrl,
+            portableDownloadUrl: portableUpdate.downloadUrl,
+            portable: true,
+          }));
+        } catch {
+          setState((current) => ({
+            ...current,
+            status: "portable",
+            currentVersion,
+            latestVersion: "",
+            notes: "无法获取最新版本号，请打开官方 Release 页面手动选择 Windows x64 便携版 ZIP。",
+            downloadedBytes: 0,
+            totalBytes: undefined,
+            error: "",
+            checkedAt: Date.now(),
+            releaseUrl: fallbackReleaseUrl,
+            portableDownloadUrl: "",
+            portable: true,
+          }));
+        }
+        return null;
+      }
       const update = await invoke<UpdateInfo | null>("check_app_update");
       if (checkId !== checkIdRef.current) {
         if (update) await new Resource(update.rid).close();
@@ -183,6 +234,25 @@ export function useAppUpdate({
   }, []);
 
   const installUpdate = useCallback(async () => {
+    if (state.portable) {
+      try {
+        await openUrl(state.portableDownloadUrl || fallbackReleaseUrl);
+        setState((current) => ({
+          ...current,
+          status: "portable",
+          releaseUrl: fallbackReleaseUrl,
+          error: "",
+        }));
+      } catch {
+        setState((current) => ({
+          ...current,
+          status: "error",
+          error: "无法打开官方 Release 下载页，请手动打开 GitHub Releases。",
+          releaseUrl: fallbackReleaseUrl,
+        }));
+      }
+      return;
+    }
     const update = pendingUpdateRef.current;
     if (!update) {
       setState((current) => ({
@@ -232,7 +302,12 @@ export function useAppUpdate({
         releaseUrl: fallbackReleaseUrl,
       }));
     }
-  }, [fallbackReleaseUrl, handleDownloadEvent]);
+  }, [
+    fallbackReleaseUrl,
+    handleDownloadEvent,
+    state.portable,
+    state.portableDownloadUrl,
+  ]);
 
   const restartApp = useCallback(async () => {
     try {

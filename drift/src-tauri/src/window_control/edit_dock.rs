@@ -141,7 +141,14 @@ pub async fn create_edit_dock(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     if app.get_webview_window(LABEL).is_none() {
-        WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("index.html".into()))
+        let mut builder =
+            WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App("index.html".into()));
+        if let Some(runtime) = app.try_state::<crate::runtime::RuntimePaths>() {
+            if runtime.is_portable() {
+                builder = builder.data_directory(runtime.webview_data_dir(&app)?);
+            }
+        }
+        builder
             .title("Drift 编辑工作台")
             .inner_size(352.0, 62.0)
             .visible(false)

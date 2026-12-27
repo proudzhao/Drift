@@ -1,0 +1,31 @@
+name: Build macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: 架构（all 双架构 / aarch64 Apple Silicon / x86_64 Intel）
+        type: choice
+        options: [all, aarch64, x86_64]
+        default: all
+      run_tests:
+        description: 运行自动化测试
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.architecture == 'all' && '["aarch64","x86_64"]' || format('["{0}"]', inputs.architecture)) }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-build
+        with:
+          target: ${{ matrix.arch }}
+          run_tests: ${{ inputs.run_tests }}

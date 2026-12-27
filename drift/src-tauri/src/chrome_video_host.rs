@@ -246,7 +246,11 @@ fn socket_directory() -> PathBuf {
     } else {
         "drift-chrome-video-local"
     };
-    PathBuf::from(format!("/tmp/{prefix}-{}", effective_uid()))
+    PathBuf::from(format!(
+        "/tmp/{prefix}-{}-{}",
+        crate::runtime::current_instance_namespace(),
+        effective_uid()
+    ))
 }
 
 #[cfg(target_os = "macos")]

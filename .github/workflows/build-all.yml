@@ -1,0 +1,26 @@
+name: Build All
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 运行自动化测试
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, aarch64, x86_64]
+    runs-on: ${{ matrix.target == 'windows' && 'windows-latest' || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-build
+        with:
+          target: ${{ matrix.target }}
+          run_tests: ${{ inputs.run_tests }}

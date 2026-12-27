@@ -66,20 +66,29 @@ pub fn end_send_danmaku_window_drag(state: State<'_, EditModeState>) -> Result<(
 pub(super) fn show_send_danmaku_window(app: &AppHandle) -> Result<(), String> {
     let (window, is_new_window) = match app.get_webview_window("send") {
         Some(window) => (window, false),
-        None => (
-            WebviewWindowBuilder::new(app, "send", WebviewUrl::App("index.html".into()))
-                .title("发送弹幕")
-                .inner_size(460.0, 132.0)
-                .resizable(false)
-                .decorations(false)
-                .transparent(true)
-                .shadow(true)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .build()
-                .map_err(|error| error.to_string())?,
-            true,
-        ),
+        None => {
+            let mut builder =
+                WebviewWindowBuilder::new(app, "send", WebviewUrl::App("index.html".into()));
+            if let Some(runtime) = app.try_state::<crate::runtime::RuntimePaths>() {
+                if runtime.is_portable() {
+                    builder = builder.data_directory(runtime.webview_data_dir(app)?);
+                }
+            }
+            (
+                builder
+                    .title("发送弹幕")
+                    .inner_size(460.0, 132.0)
+                    .resizable(false)
+                    .decorations(false)
+                    .transparent(true)
+                    .shadow(true)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .build()
+                    .map_err(|error| error.to_string())?,
+                true,
+            )
+        }
     };
 
     if is_new_window {

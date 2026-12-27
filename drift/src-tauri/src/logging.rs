@@ -4,7 +4,7 @@ use std::io::{self, BufRead, BufReader};
 use std::path::Path;
 use std::time::SystemTime;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 use tracing_subscriber::fmt::writer::MakeWriterExt;
 use tracing_subscriber::EnvFilter;
@@ -13,10 +13,7 @@ const LOG_PREFIX: &str = "drift.log";
 const LOG_LINE_LIMIT: usize = 500;
 
 pub fn init(app: &AppHandle) -> Result<(), String> {
-    let log_dir = app
-        .path()
-        .app_log_dir()
-        .map_err(|error| format!("日志目录获取失败：{}", error))?;
+    let log_dir = crate::runtime::runtime_paths(app)?.log_dir(app)?;
     fs::create_dir_all(&log_dir).map_err(|error| format!("日志目录创建失败：{}", error))?;
 
     let file_appender = tracing_appender::rolling::daily(&log_dir, LOG_PREFIX);
@@ -56,10 +53,7 @@ pub fn init(app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn open_log_dir(app: AppHandle) -> Result<(), String> {
-    let log_dir = app
-        .path()
-        .app_log_dir()
-        .map_err(|error| format!("日志目录获取失败：{}", error))?;
+    let log_dir = crate::runtime::runtime_paths(&app)?.log_dir(&app)?;
     fs::create_dir_all(&log_dir).map_err(|error| format!("日志目录创建失败：{}", error))?;
     let log_dir = log_dir.to_string_lossy().to_string();
     app.opener()
@@ -110,10 +104,7 @@ fn recent_logs(log_dir: &Path) -> io::Result<String> {
 
 #[tauri::command]
 pub fn export_diagnostics(app: AppHandle) -> Result<String, String> {
-    let log_dir = app
-        .path()
-        .app_log_dir()
-        .map_err(|error| format!("日志目录获取失败：{}", error))?;
+    let log_dir = crate::runtime::runtime_paths(&app)?.log_dir(&app)?;
     fs::create_dir_all(&log_dir).map_err(|error| format!("日志目录创建失败：{}", error))?;
 
     let unix_secs = SystemTime::now()

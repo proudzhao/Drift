@@ -151,7 +151,10 @@ pub(crate) struct Listener {
 
 impl Listener {
     pub(crate) fn bind() -> io::Result<Self> {
-        Self::listen(Endpoint::new(HOST)?)
+        Self::listen(Endpoint::new(&format!(
+            "{HOST}-{}",
+            crate::runtime::current_instance_namespace()
+        ))?)
     }
 
     fn listen(endpoint: Endpoint) -> io::Result<Self> {
@@ -272,7 +275,11 @@ async fn relay(
 pub(super) fn run_host() -> io::Result<()> {
     let runtime = Builder::new_current_thread().enable_all().build()?;
     let result = runtime.block_on(async {
-        let Ok(pipe) = Endpoint::new(HOST).and_then(|endpoint| endpoint.connect()) else {
+        let Ok(pipe) = Endpoint::new(&format!(
+            "{HOST}-{}",
+            crate::runtime::current_instance_namespace()
+        ))
+        .and_then(|endpoint| endpoint.connect()) else {
             return send_frame(
                 &mut io::stdout().lock(),
                 br#"{"kind":"receiver-unavailable"}"#,

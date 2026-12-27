@@ -6,7 +6,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 const APP_CONFIG_FILE: &str = "app-config.json";
 const MAX_SELECTED_ROOMS: usize = 5;
@@ -391,10 +391,9 @@ pub fn update_recording_enabled_config(
 }
 
 fn app_config_path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
+    crate::runtime::runtime_paths(app)?
+        .config_dir(app)
         .map(|path| path.join(APP_CONFIG_FILE))
-        .map_err(|error| error.to_string())
 }
 
 fn update_app_config_atomically<F>(app: &AppHandle, mutate: F) -> Result<AppConfig, String>

@@ -343,7 +343,11 @@ export function ControlPanel({
 
         {activeTab === "about" ? (
           <AboutSettings
-            onCheckUpdate={checkForUpdate}
+            onCheckUpdate={
+              updateState.portable && updateState.portableDownloadUrl
+                ? installUpdate
+                : checkForUpdate
+            }
             onInstallUpdate={installUpdate}
             onLoadCurrentVersion={loadCurrentVersion}
             onRestartApp={restartApp}

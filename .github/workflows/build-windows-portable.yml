@@ -1,0 +1,22 @@
+name: Build Windows Portable
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 运行自动化测试
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop-build
+        with:
+          target: portable
+          run_tests: ${{ inputs.run_tests }}

@@ -440,8 +440,7 @@ fn clamp_window_position(
 }
 
 fn window_layout_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path()
-        .app_config_dir()
+    crate::runtime::runtime_paths(app)?
+        .config_dir(app)
         .map(|path| path.join(WINDOW_LAYOUT_FILE))
-        .map_err(|error| error.to_string())
 }

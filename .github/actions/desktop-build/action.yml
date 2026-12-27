@@ -1,0 +1,137 @@
+name: Drift desktop build
+description: Build and verify one desktop target, then stage release files or upload test packages
+inputs:
+  target:
+    description: windows (both), installers, portable, aarch64 or x86_64
+    required: true
+  run_tests:
+    description: Run tests before delivering packages
+    required: true
+  release:
+    description: Stage signed files for Release only
+    default: 'false'
+  signing_key:
+    description: Updater signing key for Release only
+  signing_password:
+    description: Updater key password
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: drift/package-lock.json
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: ${{ runner.os == 'macOS' && format('{0}-apple-darwin', inputs.target) || '' }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: './drift/src-tauri -> target'
+    - name: Install dependencies
+      shell: bash
+      working-directory: drift
+      run: npm ci
+    - name: Frontend, packaging and native tests
+      if: inputs.release == 'true' || inputs.run_tests == 'true'
+      shell: bash
+      working-directory: drift
+      run: |
+        node --test ../.github/scripts/*.test.mjs
+        npm run test:ui -- --maxWorkers=1
+        npm run test:chrome-local
+        cargo test --locked --manifest-path src-tauri/Cargo.toml
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --features chrome-video-probe --lib video
+        fi
+    - name: Build desktop app
+      shell: bash
+      working-directory: drift
+      env:
+        TARGET: ${{ inputs.target }}
+        RELEASE: ${{ inputs.release }}
+        TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.signing_key }}
+        TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.signing_password }}
+      run: |
+        case "$RUNNER_OS:$TARGET" in
+          Windows:portable) args=(--no-bundle) ;;
+          Windows:installers|Windows:windows) args=(--bundles nsis,msi) ;;
+          macOS:aarch64|macOS:x86_64) args=(--target "$TARGET-apple-darwin" --bundles app,dmg) ;;
+          *) echo '::error::Invalid desktop target'; exit 1 ;;
+        esac
+        if [[ "$RELEASE" == true ]]; then
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Missing updater signing key}"
+        else
+          unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          args+=(--no-sign)
+        fi
+        npm run tauri -- build --ci "${args[@]}"
+    - name: Assemble and verify portable ZIP
+      if: inputs.target == 'portable' || inputs.target == 'windows'
+      shell: pwsh
+      run: |
+        $version = (Get-Content -Raw drift/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+        $root = Join-Path $PWD 'drift/src-tauri/target/release'
+        $zip = & ./.github/scripts/build-portable.ps1 -Version $version -Executable "$root/drift.exe" -ExtensionDirectory "$PWD/drift/chrome-extension" -OutputDirectory "$root/bundle/portable"
+        Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/Drift test"
+    - name: Check and stage exact package set
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        RELEASE: ${{ inputs.release }}
+      run: node .github/scripts/stage-packages.mjs
+    - name: Check Windows host and desktop startup
+      id: smoke
+      if: runner.os == 'Windows' && (inputs.release == 'true' || inputs.run_tests == 'true')
+      shell: bash
+      working-directory: drift
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        if [[ "$TARGET" != portable ]]; then npm run test:chrome-app; fi
+        if [[ "$TARGET" != installers ]]; then DRIFT_TEST_PORTABLE=1 npm run test:chrome-app; fi
+    - name: Keep failed installer builds separate
+      if: failure() && steps.smoke.outcome == 'failure' && inputs.target != 'portable' && inputs.release != 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: drift-windows-diagnostic-only
+        path: |
+          packages/*.exe
+          packages/*.msi
+        retention-days: 14
+    - name: Upload portable ZIP directly
+      if: inputs.release != 'true' && (inputs.target == 'portable' || inputs.target == 'windows')
+      uses: actions/upload-artifact@v7
+      with:
+        path: packages/*.zip
+        archive: false
+        retention-days: 14
+        if-no-files-found: error
+    - name: Upload installers
+      if: inputs.release != 'true' && (inputs.target == 'installers' || inputs.target == 'windows')
+      uses: actions/upload-artifact@v7
+      with:
+        name: drift-windows-installers
+        path: |
+          packages/*.exe
+          packages/*.msi
+        retention-days: 14
+        if-no-files-found: error
+    - name: Upload DMG directly
+      if: inputs.release != 'true' && runner.os == 'macOS'
+      uses: actions/upload-artifact@v7
+      with:
+        path: packages/*.dmg
+        archive: false
+        retention-days: 14
+        if-no-files-found: error
+    - name: Stage signed release files
+      if: inputs.release == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: signed-${{ inputs.target }}
+        path: packages/
+        compression-level: 0
+        retention-days: 1
+        if-no-files-found: error
