@@ -161,6 +161,28 @@ test("renders temporary sessions only when present", () => {
   ).toBeVisible();
 });
 
+test("loads the temporary room title and avatar by resolved id without saving it", async () => {
+  const url = "https://i2.hdslb.com/temporary.jpg";
+  const requests: unknown[] = [];
+  mockIPC((command, payload) => {
+    if (command === "get_saved_room_details") {
+      requests.push(payload);
+      return { 901: { uid: 902, uname: "临时主播", title: "晚间音乐会", liveStatus: 1 } };
+    }
+    if (command === "get_saved_room_avatar") return url;
+    return null;
+  });
+  const temporary: RoomSessionSnapshot = {
+    sessionId: "temp-901", requestedRoomId: 9, roomId: 901, status: "connected", message: "认证成功",
+  };
+  const { onSaveTemporaryRoom } = renderRoomSettings({ sessions: [temporary], temporarySessions: [temporary] });
+  expect(await screen.findByRole("img", { name: "临时主播的头像" })).toHaveAttribute("src", url);
+  expect(requests).toEqual([{ roomIds: [901] }]);
+  expect(screen.getByTitle("晚间音乐会")).toBeVisible();
+  expect(screen.getByText("认证成功")).toBeVisible();
+  expect(onSaveTemporaryRoom).not.toHaveBeenCalled();
+});
+
 test("renders disabled recording controls and delegates toggle and directory actions", async () => {
   const user = userEvent.setup();
   const { onOpenRecordingDir, onRecordingEnabledChange } = renderRoomSettings();

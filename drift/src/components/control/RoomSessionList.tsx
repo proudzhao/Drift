@@ -1,10 +1,14 @@
+import type { SavedRoomDetails } from "../../hooks/control/useSavedRoomDetails";
 import type { RoomSessionSnapshot } from "../../types/roomSession";
 import { isNetworkSessionActive } from "../../types/roomSession";
 import { Button } from "../ui";
+import { RoomAvatarButton, RoomHeadline, useRoomOpener } from "./RoomIdentity";
 import { DataValue, StatusDot, type StatusTone } from "./settings-ui";
 
 type RoomSessionListProps = {
+  avatarUrls: Record<number, string | null>;
   commandErrors: Record<string, string>;
+  details: Record<number, SavedRoomDetails>;
   onDisconnectSession: (sessionId: string) => void | Promise<void>;
   onRetrySession: (session: RoomSessionSnapshot) => void | Promise<void>;
   onSaveRoom: (session: RoomSessionSnapshot) => void | Promise<void>;
@@ -12,41 +16,51 @@ type RoomSessionListProps = {
 };
 
 export function RoomSessionList({
+  avatarUrls,
   commandErrors,
+  details,
   onDisconnectSession,
   onRetrySession,
   onSaveRoom,
   sessions,
 }: RoomSessionListProps) {
+  const { openRoom, openErrorId } = useRoomOpener();
   return (
     <div className="grid min-w-0">
       {sessions.map((session) => {
         const roomId = session.roomId ?? session.requestedRoomId;
+        const info = details[roomId];
+        const name = session.anchorName?.trim() || info?.uname.trim() || `房间 ${roomId}`;
+        const error = commandErrors[session.sessionId] ||
+          (openErrorId === String(roomId) ? "无法打开直播间，请检查默认浏览器" : "");
         const active = isNetworkSessionActive(session.status);
         return (
           <div
             className="drift-theme-transition grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-drift-line px-3 py-2.5 first:border-t-0 max-[519px]:grid-cols-1"
             key={session.sessionId}
           >
-            <div className="grid min-w-0 gap-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <strong className="drift-theme-transition truncate text-[11px] text-drift-ink">
-                  {session.anchorName?.trim() || `房间 ${roomId}`}
-                </strong>
-                <StatusDot
-                  label={sessionStatusText(session)}
-                  tone={sessionStatusTone(session.status)}
-                />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <RoomAvatarButton
+                name={name}
+                openRoom={openRoom}
+                roomId={String(roomId)}
+                url={avatarUrls[roomId] ?? null}
+              />
+              <div className="grid min-w-0 flex-1 grid-cols-1 gap-1">
+                <RoomHeadline name={name} title={info?.title}>
+                  <StatusDot
+                    className="mist-room-status shrink-0"
+                    label={sessionStatusText(session)}
+                    tone={sessionStatusTone(session.status)}
+                  />
+                </RoomHeadline>
+                <DataValue title={session.message}>{session.message}</DataValue>
+                {error ? (
+                  <span className="drift-theme-transition text-[9px] text-[var(--drift-ui-danger)]" role="alert">
+                    {error}
+                  </span>
+                ) : null}
               </div>
-              <DataValue>{session.message}</DataValue>
-              {commandErrors[session.sessionId] ? (
-                <span
-                  className="drift-theme-transition text-[9px] text-[var(--drift-ui-danger)]"
-                  role="alert"
-                >
-                  {commandErrors[session.sessionId]}
-                </span>
-              ) : null}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-1.5 max-[519px]:justify-start">
               <Button

@@ -93,6 +93,18 @@ test("reserves horizontal space before a gift icon loads", () => {
   expect(withIcon - plain).toBeGreaterThanOrEqual(28);
 });
 
+test.each([false, true])("fits two tracks at minimum height with rank bar: %s", (hasRankBar) => {
+  const stage = {
+    width: 320,
+    height: 96 - (hasRankBar ? ONLINE_RANK_BAR_HEIGHT : 0),
+    topOffset: hasRankBar ? 4 : 16,
+  };
+  const layout = createLiveLayout(stage, 20);
+  expect(calculateTrackCount(96, hasRankBar)).toBe(2);
+  expect(layout.count).toBe(2);
+  expect(liveTrackCapacity(layout, 30)).toBe(2);
+});
+
 test("reserves one status row from horizontal track calculation", () => {
   expect(ONLINE_RANK_BAR_HEIGHT).toBe(22);
   expect(calculateTrackCount(160, false)).toBe(4);

@@ -159,6 +159,61 @@ fn rejects_wrong_version_without_claiming_session() {
 }
 
 #[test]
+fn live_request_only_accepts_a_single_strict_v2_room_number() {
+    let request = br#"{"kind":"connect-live","protocol":2,"roomId":76}"#;
+    assert_eq!(
+        live_reply(request, false, |room_id| {
+            assert_eq!(room_id, 76);
+            "live-requested"
+        }),
+        "live-requested"
+    );
+    assert_eq!(
+        live_reply(request, true, |_| unreachable!()),
+        "invalid-message"
+    );
+    for invalid in [
+        json!({"kind":"connect-live","protocol":1,"roomId":76}),
+        json!({"kind":"connect-live","protocol":2,"roomId":0}),
+        json!({"kind":"connect-live","protocol":2,"roomId":9007199254740992_u64}),
+        json!({"kind":"connect-live","protocol":2,"roomId":"76"}),
+        json!({"kind":"connect-live","protocol":2,"roomId":76,"session":"video"}),
+        json!({"kind":"connect-live","protocol":2,"roomId":76,"url":"unexpected"}),
+        json!({"kind":"connect-live","protocol":2,"roomId":76,"cookie":"unexpected"}),
+    ] {
+        assert_eq!(
+            live_reply(
+                &serde_json::to_vec(&invalid).unwrap(),
+                false,
+                |_| unreachable!()
+            ),
+            "invalid-message"
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn standalone_receiver_rejects_live_without_interrupting_video() {
+    let mut receiver = Receiver::new(PROTOCOL);
+    assert_eq!(receiver.apply(1, &message("start", 0, 0)), "started");
+    let receiver = Mutex::new(receiver);
+    let (server, mut client) = Stream::pair().unwrap();
+    let request = br#"{"kind":"connect-live","protocol":2,"roomId":76}"#;
+    client
+        .write_all(&(request.len() as u32).to_ne_bytes())
+        .unwrap();
+    client.write_all(request).unwrap();
+    handle_connection(server, &receiver, 2, None, None);
+    assert_eq!(
+        decode(&mut client).unwrap().unwrap(),
+        br#"{"kind":"receiver-unavailable"}"#
+    );
+    assert!(decode(&mut client).unwrap().is_none());
+    assert!(receiver.lock().unwrap().disconnect(1));
+}
+
+#[test]
 fn frame_limit_and_json_are_checked() {
     assert!(decode(&mut &[][..]).unwrap().is_none());
     for size in [0_u32, 4097] {

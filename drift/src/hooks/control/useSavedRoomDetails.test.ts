@@ -110,6 +110,19 @@ test("deduplicates ids, batches by 20 and isolates missing rooms", async () => {
   expect(result.current.incomplete).toBe(true);
 });
 
+test("keeps temporary details and avatars out of saved room updates and storage", async () => {
+  const onLoaded = vi.fn();
+  const url = "https://i2.hdslb.com/avatar.jpg";
+  mockIPC((command) => command === "get_saved_room_details"
+    ? { 81: { ...info, uid: 81 }, 82: { ...info, uid: 82 } } : url);
+  const { result } = renderHook(() => useSavedRoomDetails([room(81)], onLoaded, [82, 83]));
+  await tick(0);
+  expect(result.current.avatarUrls[82]).toBe(url);
+  expect(result.current.incomplete).toBe(false);
+  expect(onLoaded).toHaveBeenCalledWith({ 81: { ...info, uid: 81 } });
+  expect(JSON.parse(localStorage.getItem("drift-saved-room-avatars-v1")!)).toEqual({ 81: { uid: 81, url } });
+});
+
 test("resumes after a native hidden-window response without treating it as a failure", async () => {
   const details = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ 8: info });
   mockIPC((command) => command === "get_saved_room_details" ? details() : null);

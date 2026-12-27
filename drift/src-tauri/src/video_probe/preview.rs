@@ -1,11 +1,13 @@
 #[cfg(all(debug_assertions, target_os = "macos"))]
 use super::serve_listener;
+use crate::bilibili::room_manager::{LiveReservation, RoomConnectionManager};
+use crate::bilibili::ws::start_reserved_room;
 use crate::video_danmaku::probe::Danmaku;
 use serde::Serialize;
 use std::sync::Mutex;
 #[cfg(all(debug_assertions, target_os = "macos"))]
 use std::{io, os::unix::net::UnixListener, sync::Arc, thread};
-use tauri::{Emitter, WebviewWindow};
+use tauri::{Emitter, Manager, WebviewWindow};
 #[cfg(all(debug_assertions, target_os = "macos"))]
 use tauri::{State, WebviewUrl, WebviewWindowBuilder};
 
@@ -43,6 +45,26 @@ pub(crate) struct FramePublisher {
 impl FramePublisher {
     pub(super) fn is_overlay(&self) -> bool {
         self.window.label() == "main"
+    }
+
+    pub(super) fn connect_live(&self, room_id: u64) -> &'static str {
+        if !self.is_overlay() {
+            return "receiver-unavailable";
+        }
+        let app = self.window.app_handle();
+        match app
+            .state::<RoomConnectionManager>()
+            .reserve_live_request(room_id)
+        {
+            Ok(LiveReservation::Reserved(lease)) => match start_reserved_room(app, lease) {
+                Ok(_) => "live-requested",
+                Err(_) => "live-failed",
+            },
+            Ok(LiveReservation::Active) => "live-active",
+            Ok(LiveReservation::AtLimit) => "live-limit",
+            Ok(LiveReservation::RetryInApp) => "live-retry",
+            Err(_) => "live-failed",
+        }
     }
 
     pub(crate) fn new(window: WebviewWindow) -> Self {

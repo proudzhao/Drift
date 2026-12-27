@@ -65,7 +65,7 @@ function loadAvatar(uid: number) {
   return request;
 }
 
-function useAvatars(details: Details, ids: string, incomplete: boolean) {
+function useAvatars(details: Details, ids: string, incomplete: boolean, temporaryIds: number[]) {
   const cached = useMemo(() => readAvatars(ids), [ids]);
   const [urls, setUrls] = useState<Record<number, string | null>>({});
   useEffect(() => {
@@ -86,6 +86,10 @@ function useAvatars(details: Details, ids: string, incomplete: boolean) {
   }, [details]);
   const byRoom: Record<number, string | null> = {};
   const next: AvatarCache = {};
+  for (const id of temporaryIds) {
+    const info = details[id];
+    if (info) byRoom[id] = urls[info.uid];
+  }
   for (const id of ids ? ids.split(",").map(Number) : []) {
     const info = details[id];
     const previous = cached[id];
@@ -117,16 +121,22 @@ function useAvatars(details: Details, ids: string, incomplete: boolean) {
   return byRoom;
 }
 
-export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Details) => void) {
+export function useSavedRoomDetails(
+  rooms: SavedRoom[],
+  onLoaded?: (details: Details) => void,
+  temporaryIds: number[] = [],
+) {
   const onLoadedRef = useRef(onLoaded);
   useEffect(() => { onLoadedRef.current = onLoaded; }, [onLoaded]);
-  const ids = [...new Set(rooms.map((room) => Number(room.roomId))
-    .filter((id) => Number.isSafeInteger(id) && id > 0))].join(",");
+  const validId = (id: number) => Number.isSafeInteger(id) && id > 0;
+  const savedIds = [...new Set(rooms.map((room) => Number(room.roomId)).filter(validId))];
+  const savedKey = savedIds.join(",");
+  const ids = [...new Set([...savedIds, ...temporaryIds.filter(validId)])].join(",");
   const [details, setDetails] = useState<Details>(() => lastDetails);
   const [refreshing, setRefreshing] = useState(false);
   const [incomplete, setIncomplete] = useState(false);
   const refresh = useRef<() => void>(() => {});
-  const avatarUrls = useAvatars(details, ids, incomplete);
+  const avatarUrls = useAvatars(details, savedKey, incomplete, temporaryIds);
 
   useEffect(() => {
     setRefreshing(false);
@@ -137,6 +147,7 @@ export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Det
       return;
     }
     const roomIds = ids.split(",").map(Number);
+    const savedRoomIds = savedKey ? savedKey.split(",").map(Number) : [];
     const retained = new Set(roomIds.map((id) => lastDetails[id]?.uid));
     for (const uid of avatars.keys()) {
       if (!retained.has(uid)) avatars.delete(uid);
@@ -168,7 +179,7 @@ export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Det
       if (!paused) {
         const count = Object.keys(results).length;
         delay = count ? MINUTE : Math.min(delay * 2, 5 * MINUTE);
-        setIncomplete(count < roomIds.length);
+        setIncomplete(savedRoomIds.some((id) => !results[id]));
         for (const id of roomIds) {
           if (!results[id] && lastDetails[id]) {
             results[id] = { ...lastDetails[id], stale: true };
@@ -176,7 +187,13 @@ export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Det
         }
         lastDetails = results;
         setDetails(results);
-        onLoadedRef.current?.(results);
+        if (savedRoomIds.length && onLoadedRef.current) {
+          const saved: Details = {};
+          for (const id of savedRoomIds) {
+            if (results[id]) saved[id] = results[id];
+          }
+          onLoadedRef.current(saved);
+        }
       }
       running = false;
       setRefreshing(false);
@@ -200,7 +217,7 @@ export function useSavedRoomDetails(rooms: SavedRoom[], onLoaded?: (details: Det
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
     };
-  }, [ids]);
+  }, [ids, savedKey]);
 
   return { details, avatarUrls, refreshing, incomplete, refresh: () => refresh.current() };
 }

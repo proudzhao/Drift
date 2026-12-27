@@ -1,7 +1,9 @@
 importScripts('host.js');
 const VIDEO_URL = /^https:\/\/www\.bilibili\.com\/(?:video\/(BV[\dA-Za-z]{10})|bangumi\/play\/(?:ep|ss)[1-9]\d{0,15})\/?(?:[?#]|$)/;
 const CAPTURE_PORT = 'drift-video-preview';
-const DEFAULT_TITLE = '跟随此视频';
+const DEFAULT_TITLE = '连接直播间或跟随视频';
+const LIVE_URL = /^https:\/\/live\.bilibili\.com\/([1-9]\d{0,15})\/?(?:[?#]|$)/;
+const pendingLive = new Set();
 let active;
 
 function setAction(tabId, title, text = '') {
@@ -15,7 +17,7 @@ function finish(session, title = DEFAULT_TITLE, badge = '') {
   clearTimeout(session.timeout);
   session.capture?.disconnect();
   session.native?.disconnect();
-  setAction(session.tabId, title, badge);
+  if (!session.liveRequested) setAction(session.tabId, title, badge);
   if (session.nextTab) void start(session.nextTab);
 }
 
@@ -157,11 +159,59 @@ async function start(tab) {
   }
 }
 
+async function connectLive(tabId, roomId) {
+  if (pendingLive.has(tabId)) return;
+  pendingLive.add(tabId);
+  const video = active;
+  let timeout;
+  setAction(tabId, '正在请求连接直播间', '…');
+  try {
+    const reply = await Promise.race([
+      chrome.runtime.sendNativeMessage(HOST, { kind: 'connect-live', protocol: 2, roomId }),
+      new Promise(resolve => { timeout = setTimeout(() => resolve({ kind: 'live-failed' }), 5000); }),
+    ]);
+    switch (reply?.kind) {
+      case 'live-requested':
+      case 'live-active':
+        if (video && active === video) {
+          video.liveRequested = video.tabId === tabId;
+          stop(video);
+        }
+        setAction(tabId, reply.kind === 'live-active' ? '直播间已在连接列表中' : '已请求连接，请在 Drift 查看状态', '✓');
+        break;
+      case 'live-limit':
+        setAction(tabId, '已达 5 个直播间上限，请先在 Drift 断开一个', '!');
+        break;
+      case 'live-retry':
+        setAction(tabId, '请在 Drift 的直播间列表查看状态并重试', '!');
+        break;
+      case 'receiver-unavailable':
+        setAction(tabId, '请先启动 Drift', '!');
+        break;
+      case 'busy':
+      case 'live-failed':
+        setAction(tabId, '无法发起连接，请在 Drift 查看状态', '!');
+        break;
+      default:
+        setAction(tabId, '暂不支持直播连接，请更新 Drift 和扩展', '!');
+    }
+  } catch {
+    setAction(tabId, '请检查 Drift 和本机助手是否已启用', '!');
+  } finally {
+    clearTimeout(timeout);
+    pendingLive.delete(tabId);
+  }
+}
+
 chrome.action.onClicked.addListener(tab => {
-  if (!VIDEO_URL.test(tab.url ?? '')) {
-    if (tab.id !== undefined) setAction(tab.id, '请打开 B 站普通视频、番剧或影视播放页', '!');
+  if (tab.id === undefined) return;
+  const roomId = Number(LIVE_URL.exec(tab.url ?? '')?.[1]);
+  if (Number.isSafeInteger(roomId)) {
+    return connectLive(tab.id, roomId);
+  } else if (!VIDEO_URL.test(tab.url ?? '')) {
+    setAction(tab.id, '请打开 B 站直播间、普通视频、番剧或影视播放页', '!');
   } else if (!active) {
-    void start(tab);
+    return start(tab);
   } else {
     active.nextTab = active.tabId === tab.id ? undefined : tab;
     stop(active);

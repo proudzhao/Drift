@@ -18,14 +18,20 @@ const ships = {
 
 const glints = [[17, 56], [54, 86], [30, 21], [79, 48], [10, 34], [66, 22], [48, 40], [76, 75]];
 
-export const GuardVoyage = memo(function GuardVoyage({ message }: { message: GuardAnnouncement }) {
+type GuardVoyageProps = {
+  message: GuardAnnouncement;
+  stage: { width: number; height: number };
+};
+
+export const GuardVoyage = memo(function GuardVoyage({ message, stage }: GuardVoyageProps) {
+  const fontSize = Math.min(10.5, (stage.width * 0.945) / 30, (stage.height * 0.525) / 8);
   const { name, ship, badge } = ships[message.guardLevel];
   const count = message.text.match(/ x(\d+)$/)?.[1];
   const user = message.user || "匿名用户";
 
   return (
     <div className="guard-voyage" data-level={message.guardLevel}
-      style={{ animationDuration: `${GUARD_DURATION_MS}ms` }}>
+      style={{ fontSize, animationDuration: `${GUARD_DURATION_MS}ms` }}>
       <div className="guard-banner">
         <div className="guard-ribbon">
           <span className="guard-user" data-followed={message.followedUser}

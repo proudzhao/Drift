@@ -102,6 +102,7 @@ export function RoomSettings({
   const selectedCount = selectedSavedRoomIds.size;
   const { details, avatarUrls, refreshing, incomplete, refresh } = useSavedRoomDetails(
     config.savedRooms, onRoomDetailsLoaded,
+    temporarySessions.map((session) => session.roomId ?? session.requestedRoomId),
   );
   const filteredSavedRooms = filterSavedRooms(
     config.savedRooms, selectedGroupId, savedRoomSearchQuery, details,
@@ -191,7 +192,9 @@ export function RoomSettings({
           title="临时连接"
         >
           <RoomSessionList
+            avatarUrls={avatarUrls}
             commandErrors={commandErrors}
+            details={details}
             onDisconnectSession={onDisconnectSession}
             onRetrySession={onRetrySession}
             onSaveRoom={onSaveTemporaryRoom}

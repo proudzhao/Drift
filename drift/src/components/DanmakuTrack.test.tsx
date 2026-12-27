@@ -336,6 +336,14 @@ test("colors only matched text around emotes and keeps the follow color on the c
   expect(screen.getByText("[笑]")).not.toHaveClass("danmaku-match");
 });
 
+test("gifts use the filter highlight styles instead of a text glow", () => {
+  const { container } = renderTrack(item({ kind: "gift" }));
+  expect(container.querySelector(".danmaku-gift")).toHaveStyle({ "--highlight-color": "#ffcd67" });
+  expect(appCss).toMatch(/\.danmaku-gift\s*\{[^}]*text-shadow:\s*none;/);
+  expect(appCss).toMatch(/\.danmaku-gift,\s*\.danmaku-danmaku:is\([^}]*border-radius: 2em/);
+  expect(appCss).toMatch(/\.vertical-chat-gift,\s*\.vertical-chat-danmaku:is\([^}]*linear-gradient/);
+});
+
 test("uses a fixed non-animated followed style", () => {
   expect(appCss).toContain("color: var(--username-color, #c7d0d9)");
   expect(appCss).toContain(".danmaku-user-prefix");

@@ -35,7 +35,9 @@ test("shows disconnect for active sessions and retry only for terminal sessions"
 
   render(
     <RoomSessionList
+      avatarUrls={{}}
       commandErrors={{ error: "重试失败" }}
+      details={{}}
       onDisconnectSession={onDisconnectSession}
       onRetrySession={onRetrySession}
       onSaveRoom={onSaveRoom}

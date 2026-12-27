@@ -9,13 +9,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("reserves capsule padding and heart space only on ordinary live messages", () => {
+test("reserves capsule padding and heart space for followed ordinary live messages", () => {
   const measure = createDanmakuMeasure();
   const plain = measure(message, 20, true, false);
   const followed = measure({ ...message, followedUser: true }, 20, false, false);
   expect(followed.width - plain.width).toBeCloseTo(49, 0);
   expect(followed.height).toBe(30);
   expect(measure({ ...message, isSelf: true }, 32, false, false).height).toBe(36);
+});
+
+test("reserves one gift capsule with or without an icon and no extra follow heart", () => {
+  const measure = createDanmakuMeasure();
+  const gift = { ...message, kind: "gift" as const, giftName: "花", giftCount: 2 };
+  const plain = measure(gift, 20, true, false);
+  expect(plain).toEqual(measure({ ...message, highlighted: true }, 20, true, false));
+  expect(measure({ ...gift, followedUser: true }, 20, false, false)).toEqual(plain);
+  expect(measure({ ...gift, giftId: 1 }, 20, true, false).height).toBe(30);
+  expect(measure(gift, 32, true, false).height).toBe(36);
 });
 
 test("uses separate canvas fonts for the source, forced username, SC price and body and bounds the cache", () => {

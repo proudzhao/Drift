@@ -11,6 +11,87 @@ const files = new Map(Object.entries(bundle.resources).map(([source, target]) =>
 const resource = name => read(files.get(`chrome-extension/${name}`));
 const manifest = JSON.parse(resource('manifest.json'));
 
+function extensionWorker(sendNativeMessage) {
+  let click, receive;
+  const actions = new Map(), scripts = [], videoMessages = [];
+  const context = {
+    crypto, setTimeout, clearTimeout,
+    importScripts: name => runInNewContext(resource(name), context),
+    chrome: {
+      action: {
+        onClicked: { addListener(callback) { click = callback; } },
+        async setTitle({ tabId, title }) { actions.set(tabId, { title }); },
+        async setBadgeText({ tabId, text }) { actions.get(tabId).text = text; },
+      },
+      scripting: { async executeScript(options) {
+        scripts.push(options);
+        return [{ frameId: 0, documentId: 'video' }];
+      } },
+      runtime: {
+        sendNativeMessage,
+        connectNative: () => ({
+          onDisconnect: { addListener() {} }, disconnect() {},
+          onMessage: { addListener(callback) { receive = callback; } },
+          postMessage({ kind }) { videoMessages.push(kind); },
+        }),
+      },
+      tabs: { connect: () => ({
+        onDisconnect: { addListener() {} }, onMessage: { addListener() {} }, disconnect() {},
+      }) },
+    },
+  };
+  runInNewContext(resource('worker.js'), context);
+  return { click, actions, scripts, videoMessages, reply: kind => receive({ kind }) };
+}
+
+test('live clicks send only a numeric room ID without injecting a script', async () => {
+  const requests = [];
+  const worker = extensionWorker(async (host, request) => {
+    requests.push({ host, ...request });
+    return { kind: 'live-requested' };
+  });
+  for (const path of ['76', '14073662/?from=home#chat', '76#chat']) {
+    await worker.click({ id: 7, url: `https://live.bilibili.com/${path}` });
+    assert.equal(worker.actions.get(7).text, '✓');
+    assert.match(worker.actions.get(7).title, /已请求连接/);
+  }
+  for (const url of ['http://live.bilibili.com/76', 'https://live.bilibili.com.example.org/76',
+    'https://live.bilibili.com/0', 'https://live.bilibili.com/76/other',
+    'https://live.bilibili.com/9007199254740992', 'https://live.bilibili.com/?room=76']) {
+    await worker.click({ id: 7, url });
+    assert.equal(worker.actions.get(7).text, '!');
+  }
+  assert.deepEqual(requests, [76, 14073662, 76].map(roomId => ({
+    host: 'app.drift.chrome_video_local', kind: 'connect-live', protocol: 2, roomId,
+  })));
+  assert.equal(worker.scripts.length, 0);
+  assert.equal(worker.videoMessages.length, 0);
+});
+
+test('live clicks coalesce while pending and only accepted requests stop video', async () => {
+  let kind, calls = 0;
+  const worker = extensionWorker(async () => {
+    calls++;
+    if (!kind) throw new Error('host unavailable');
+    return { kind };
+  });
+  await worker.click({ id: 1, url: 'https://www.bilibili.com/video/BV15es76gEgL' });
+  worker.reply('started');
+  const live = { id: 2, url: 'https://live.bilibili.com/76' };
+  for (kind of ['live-limit', 'live-retry', 'receiver-unavailable', 'invalid-message', 'live-failed', null]) {
+    await worker.click(live);
+    assert.equal(worker.actions.get(2).text, '!');
+    assert.deepEqual(worker.videoMessages, ['start']);
+  }
+  kind = 'live-active';
+  calls = 0;
+  await Promise.all([worker.click(live), worker.click(live)]);
+  assert.equal(calls, 1);
+  assert.deepEqual(worker.videoMessages, ['start', 'stop']);
+  worker.reply('stopped');
+  assert.match(worker.actions.get(2).title, /已在连接列表/);
+});
+
 test('follow BV, episode and season pages only on the expected origin', () => {
   const pattern = runInNewContext(`${resource('worker.js')}\nVIDEO_URL`, {
     chrome: { action: { onClicked: { addListener() {} } } }, importScripts() {},

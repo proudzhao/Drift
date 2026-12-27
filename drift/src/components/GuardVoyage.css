@@ -9,7 +9,6 @@
   margin-left: -15em;
   width: 30em;
   height: 8em;
-  font-size: calc(var(--guard-height) / 8);
   opacity: var(--danmaku-opacity, .94);
   pointer-events: none;
   animation: guard-sail cubic-bezier(.18, .92, .82, .08) both;
@@ -92,14 +91,14 @@
 .guard-user {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 1.06em;
+  font-size: 1.1em;
 }
 
 .guard-user[data-highlighted="true"] { color: #ffe082; }
 .guard-user[data-followed="true"] { color: #ff8acb; }
 .guard-user[data-self="true"] { text-decoration: underline; }
-.guard-action { font-size: .79em; color: #dae5fc; }
-.guard-ribbon strong { font-size: 1.18em; color: var(--accent); }
+.guard-action { font-size: .82em; color: #dae5fc; }
+.guard-ribbon strong { font-size: 1.23em; color: var(--accent); }
 
 .guard-details {
   position: absolute;
@@ -112,8 +111,9 @@
   text-shadow: 0 1px 3px #061022;
 }
 
-.guard-details .danmaku-room-source { font-size: .9em; white-space: nowrap; }
+.guard-details .danmaku-room-source { font-size: .94em; white-space: nowrap; }
 .guard-count {
+  font-size: 1.04em;
   padding-inline: .35em;
   background: var(--ribbon);
   border-radius: .25em;

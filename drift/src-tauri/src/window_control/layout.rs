@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 
 const WINDOW_LAYOUT_FILE: &str = "window-layout.json";
 const MIN_WINDOW_WIDTH: u32 = 320;
-const MIN_WINDOW_HEIGHT: u32 = 160;
+const MIN_WINDOW_HEIGHT: u32 = 96;
 const CONTROL_MIN_WINDOW_WIDTH: u32 = 440;
 const CONTROL_MIN_WINDOW_HEIGHT: u32 = 420;
 const CONTROL_WINDOW_MARGIN: i32 = 32;

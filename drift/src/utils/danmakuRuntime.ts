@@ -7,7 +7,7 @@ import type {
 } from "../types/danmaku";
 
 export const DANMAKU_FLUSH_INTERVAL_MS = 500;
-export const MIN_TRACK_COUNT = 3;
+export const MIN_TRACK_COUNT = 2;
 export const TRACK_HEIGHT = 38;
 export type LiveStage = { width: number; height: number; topOffset: number };
 
@@ -23,10 +23,6 @@ export function createLiveLayout(stage: LiveStage, fontSize: number) {
 
 export const GUARD_DURATION_MS = 6000;
 export const GUARD_QUEUE_LIMIT = 3;
-
-export function guardLaneCount(trackCount: number) {
-  return Math.min(4, Math.ceil(trackCount / 2), trackCount - 1);
-}
 
 export const ONLINE_RANK_BAR_HEIGHT = 22;
 export const MAX_PENDING_QUEUE = 200;

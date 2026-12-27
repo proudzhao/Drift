@@ -159,9 +159,58 @@ pub struct RoomConnectionManager {
     publication_gate: Mutex<()>,
 }
 
+#[cfg(any(
+    test,
+    all(
+        any(target_os = "macos", windows),
+        any(not(debug_assertions), feature = "chrome-video-probe")
+    )
+))]
+pub(crate) enum LiveReservation {
+    Reserved(SessionLease),
+    Active,
+    RetryInApp,
+    AtLimit,
+}
+
 impl RoomConnectionManager {
     pub fn reserve(&self, requested_room_id: u64) -> Result<SessionLease, String> {
         let mut inner = self.lock()?;
+        Self::reserve_locked(&mut inner, requested_room_id)?
+            .ok_or_else(|| "最多同时连接 5 个直播间".to_string())
+    }
+
+    #[cfg(any(
+        test,
+        all(
+            any(target_os = "macos", windows),
+            any(not(debug_assertions), feature = "chrome-video-probe")
+        )
+    ))]
+    pub(crate) fn reserve_live_request(&self, room_id: u64) -> Result<LiveReservation, String> {
+        let mut inner = self.lock()?;
+        let mut existing = false;
+        for entry in inner.sessions.values() {
+            if entry.requested_room_id == room_id || entry.room_id == Some(room_id) {
+                if entry.task_install_open && is_network_session_active(entry.status) {
+                    return Ok(LiveReservation::Active);
+                }
+                existing = true;
+            }
+        }
+        if existing {
+            return Ok(LiveReservation::RetryInApp);
+        }
+        Ok(match Self::reserve_locked(&mut inner, room_id)? {
+            Some(lease) => LiveReservation::Reserved(lease),
+            None => LiveReservation::AtLimit,
+        })
+    }
+
+    fn reserve_locked(
+        inner: &mut RoomConnectionState,
+        requested_room_id: u64,
+    ) -> Result<Option<SessionLease>, String> {
         if inner.disconnect_all_in_progress {
             return Err("正在断开全部直播间".to_string());
         }
@@ -171,7 +220,7 @@ impl RoomConnectionManager {
             .filter(|entry| is_network_session_active(entry.status))
             .count();
         if active_sessions >= MAX_ACTIVE_ROOM_SESSIONS {
-            return Err("最多同时连接 5 个直播间".to_string());
+            return Ok(None);
         }
 
         inner.next_session_id += 1;
@@ -198,11 +247,11 @@ impl RoomConnectionManager {
             },
         );
 
-        Ok(SessionLease {
+        Ok(Some(SessionLease {
             session_id,
             generation,
             task_completion,
-        })
+        }))
     }
 
     pub fn install_task(&self, lease: &SessionLease, task: JoinHandle<()>) -> Result<(), String> {
@@ -607,6 +656,60 @@ mod tests {
         let error = manager.reserve(6).expect_err("sixth session must fail");
         assert_eq!(error, "最多同时连接 5 个直播间");
         assert_eq!(manager.snapshot().expect("snapshot").len(), 5);
+    }
+
+    #[test]
+    fn live_requests_share_active_sessions_and_respect_the_limit() {
+        let manager = RoomConnectionManager::default();
+        let LiveReservation::Reserved(lease) = manager.reserve_live_request(76).unwrap() else {
+            panic!("expected first reservation");
+        };
+        assert!(matches!(
+            manager.reserve_live_request(76),
+            Ok(LiveReservation::Active)
+        ));
+        manager.resolve_room(&lease, 14073662, 50333369).unwrap();
+        for room_id in 1..5 {
+            manager.reserve(room_id).unwrap();
+        }
+        assert!(matches!(
+            manager.reserve_live_request(14073662),
+            Ok(LiveReservation::Active)
+        ));
+        assert!(matches!(
+            manager.reserve_live_request(6),
+            Ok(LiveReservation::AtLimit)
+        ));
+        manager
+            .update_status(&lease, RoomSessionStatus::NotLive, "未开播", Some(0))
+            .unwrap();
+        assert!(matches!(
+            manager.reserve_live_request(76),
+            Ok(LiveReservation::RetryInApp)
+        ));
+        assert_eq!(manager.snapshot().unwrap().len(), 5);
+        manager.invalidate(&lease.session_id).unwrap();
+        assert!(matches!(
+            manager.reserve_live_request(76),
+            Ok(LiveReservation::Reserved(_))
+        ));
+    }
+
+    #[test]
+    fn simultaneous_live_requests_reserve_only_one_session() {
+        let manager = RoomConnectionManager::default();
+        std::thread::scope(|scope| {
+            let requests: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| manager.reserve_live_request(76).unwrap()))
+                .collect();
+            let reserved = requests
+                .into_iter()
+                .map(|request| request.join().unwrap())
+                .filter(|result| matches!(result, LiveReservation::Reserved(_)))
+                .count();
+            assert_eq!(reserved, 1);
+        });
+        assert_eq!(manager.snapshot().unwrap().len(), 1);
     }
 
     #[test]

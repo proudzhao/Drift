@@ -34,12 +34,7 @@ import {
 } from "./types/config";
 import type { DanmakuRoomBatch } from "./types/roomSession";
 import type { VerticalFlowStatus } from "./types/verticalFlow";
-import {
-  calcDensityLimits,
-  calculateTrackCount,
-  guardLaneCount,
-  TRACK_HEIGHT,
-} from "./utils/danmakuRuntime";
+import { calcDensityLimits, calculateTrackCount } from "./utils/danmakuRuntime";
 import { classNames } from "./utils/classNames";
 import {
   applyDocumentUiTheme,
@@ -50,7 +45,7 @@ import "./styles/tailwind.css";
 import "./App.css";
 
 const MIN_WINDOW_WIDTH = 320;
-const MIN_WINDOW_HEIGHT = 160;
+const MIN_WINDOW_HEIGHT = 96;
 const DEFAULT_SHORTCUT = defaultShortcutLabel();
 function selectSafeVerticalFlowStatus(
   status: VerticalFlowStatus,
@@ -118,7 +113,6 @@ function App() {
   });
   const trackCount = calculateTrackCount(viewport.height, false);
   const videoTrackCount = calculateTrackCount(viewport.windowHeight, false);
-  const guardHeight = Math.min(viewport.width * 0.2666, guardLaneCount(trackCount) * TRACK_HEIGHT) * 0.9;
   const {
     enqueueLiveBatch,
     guardAnnouncement,
@@ -452,7 +446,6 @@ function App() {
           "--danmaku-color": danmakuColor(config.appearance.color),
           "--self-color": config.appearance.selfColor,
           "--danmaku-opacity": config.appearance.opacity,
-          "--guard-height": `${guardHeight}px`,
         } as CSSProperties
       }
     >
@@ -494,7 +487,7 @@ function App() {
           />
         )}
         {!videoFollowing && guardAnnouncement && (
-          <GuardVoyage key={guardAnnouncement.id} message={guardAnnouncement} />
+          <GuardVoyage key={guardAnnouncement.id} message={guardAnnouncement} stage={viewport} />
         )}
       </div>
       {isEditMode ? (

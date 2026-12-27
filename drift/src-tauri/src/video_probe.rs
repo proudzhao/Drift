@@ -272,6 +272,30 @@ struct Network {
     runtime: Handle,
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum LiveRequest {
+    #[serde(rename_all = "camelCase")]
+    ConnectLive { protocol: u32, room_id: u64 },
+}
+
+fn live_reply(
+    frame: &[u8],
+    started: bool,
+    connect: impl FnOnce(u64) -> &'static str,
+) -> &'static str {
+    if started {
+        return "invalid-message";
+    }
+    match serde_json::from_slice(frame) {
+        Ok(LiveRequest::ConnectLive {
+            protocol: DANMAKU_PROTOCOL,
+            room_id: room_id @ 1..=9_007_199_254_740_991,
+        }) => connect(room_id),
+        _ => "invalid-message",
+    }
+}
+
 fn serve(
     mut stream: Stream,
     receiver: &Mutex<Receiver>,
@@ -296,7 +320,12 @@ fn serve(
             Err(error) => return Err(error),
         };
         let Ok(message) = serde_json::from_slice::<Message>(&frame) else {
-            return write_reply(&mut stream, "invalid-message", None);
+            let reply = live_reply(&frame, started, |room_id| {
+                preview.map_or("receiver-unavailable", |publisher| {
+                    publisher.connect_live(room_id)
+                })
+            });
+            return write_reply(&mut stream, reply, None);
         };
         let reply = {
             let mut receiver = receiver.lock().unwrap();

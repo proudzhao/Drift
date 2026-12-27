@@ -30,9 +30,18 @@ pub fn connect_bilibili_room(
     app: AppHandle,
     requested_room_id: u64,
 ) -> Result<RoomSessionSnapshot, String> {
+    let lease = app
+        .state::<RoomConnectionManager>()
+        .reserve(requested_room_id)?;
+    start_reserved_room(&app, lease)
+}
+
+pub(crate) fn start_reserved_room(
+    app: &AppHandle,
+    lease: SessionLease,
+) -> Result<RoomSessionSnapshot, String> {
     let manager = app.state::<RoomConnectionManager>();
-    let lease = manager.reserve(requested_room_id)?;
-    if let Err(error) = emit_room_sessions(&app) {
+    if let Err(error) = emit_room_sessions(app) {
         let _ = manager.invalidate(&lease.session_id);
         return Err(error);
     }
@@ -54,7 +63,7 @@ pub fn connect_bilibili_room(
     }
     let _ = start_sender.send(());
 
-    current_session_snapshot(&app, &lease)
+    current_session_snapshot(app, &lease)
 }
 
 #[tauri::command]

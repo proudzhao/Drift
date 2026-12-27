@@ -204,6 +204,18 @@ fn disconnected_monitor_and_oversized_bounds_fit_the_remaining_work_area() {
 }
 
 #[test]
+fn restores_two_track_horizontal_window_at_minimum_size() {
+    let saved = WindowLayout {
+        width: 320,
+        height: 96,
+        screen: Some(primary()),
+        ..rectangle()
+    };
+    let target = place(Flow::Horizontal, Some(&saved), &[primary()], &primary());
+    assert_eq!((target.width, target.height), (320, 96));
+}
+
+#[test]
 fn clamps_offscreen_positions_and_minimums_at_high_dpi() {
     let saved = WindowLayout {
         x: i32::MAX,
@@ -215,6 +227,6 @@ fn clamps_offscreen_positions_and_minimums_at_high_dpi() {
     let target = place(Flow::Vertical, Some(&saved), &[secondary()], &secondary());
     assert_eq!(
         (target.x, target.y, target.width, target.height),
-        (-640, -300, 640, 320)
+        (-640, -300, 640, 192)
     );
 }

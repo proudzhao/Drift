@@ -61,18 +61,20 @@ export function createDanmakuMeasure(fontFamily = "system") {
   return function measure(item: DisplayMessageItem, size: number, showUsername: boolean, showEmotes: boolean) {
     const { username, text, gift, badge, segments, marks } = displayParts(item, showUsername, showEmotes);
     const weight = badge ? 760 : item.kind === "guard" ? 750 : 650;
-    const capsule = item.kind === "danmaku" && (item.followedUser || item.highlighted || item.isSelf);
+    const highlightedDanmaku = item.kind === "danmaku" && (item.followedUser || item.highlighted || item.isSelf);
+    const capsule = item.kind === "gift" || highlightedDanmaku;
     const bodyWidth = (value: string, offset: number) => marks
       ? splitHighlights(value, marks, offset).reduce((sum, part) => sum + measureText(part.text, size, part.color ? 800 : weight), 0)
       : measureText(value, size, weight);
     const widths: number[] = [];
     let height = badge ? size + 10 : size;
+    if (item.kind === "gift") height = Math.max(height, Math.min(size * 1.5, 36));
     if (item.sourceLabel) {
       const labelSize = size * 0.72;
       widths.push(Math.min(8 * labelSize, measureText(item.sourceLabel, labelSize, 600) + labelSize * 1.2));
     }
     if (badge) widths.push(measureText(badge, size * 0.72, 800) + 12);
-    if (username) widths.push(measureText(username.trimEnd(), size, 800) + (capsule && item.followedUser ? 1.1 * size : 0));
+    if (username) widths.push(measureText(username.trimEnd(), size, 800) + (highlightedDanmaku && item.followedUser ? 1.1 * size : 0));
     if (gift) {
       const icon = Math.min(1.4 * size, 34);
       height = Math.max(height, icon);
@@ -94,7 +96,7 @@ export function createDanmakuMeasure(fontFamily = "system") {
     }
     const gap = badge ? 6 : 2;
     const width = widths.reduce((sum, value) => sum + value, 0) + gap * (widths.length - 1) + (badge ? 21 : 0);
-    const paddingY = capsule ? Math.max(2, Math.min((36 - size) / 2, size * 0.23)) : 0;
+    const paddingY = highlightedDanmaku ? Math.max(2, Math.min((36 - size) / 2, size * 0.23)) : 0;
     return { width: Math.ceil(width + (capsule ? 1.36 * size : 0)), height: Math.ceil(height + paddingY * 2) };
   };
 }
