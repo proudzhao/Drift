@@ -1,5 +1,4 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import iconUrl from "/icon.png";
 import { Tooltip, TooltipProvider } from "../ui";
 import { SETTINGS_NAV_GROUPS, type SettingsTab } from "./settingsNavigation";
 
@@ -24,7 +23,7 @@ export function SettingsSidebar({
         data-collapsed={collapsed}
       >
         <div className="mist-brand flex shrink-0 items-center gap-2.5 text-xl tracking-tight">
-          <img alt="" className="shrink-0" draggable={false} height={26} src={iconUrl} width={26} />
+          <img alt="" className="shrink-0" draggable={false} height={26} src="/icon.png" width={26} />
           <strong>Drift</strong>
         </div>
         <nav aria-label="设置分类" className="grow">

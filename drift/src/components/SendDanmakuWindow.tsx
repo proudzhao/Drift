@@ -219,9 +219,14 @@ export function SendDanmakuWindow() {
   }, [refreshStatus]);
 
   function focusInput() {
+    const valueBeforeFocus = inputRef.current?.value;
     window.setTimeout(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      if (input.value === valueBeforeFocus) {
+        input.select();
+      }
     }, 40);
   }
 

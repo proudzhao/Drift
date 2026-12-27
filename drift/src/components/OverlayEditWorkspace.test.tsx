@@ -3,13 +3,15 @@ import { initialMock } from "../data/mockDanmaku";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
-import overlayCss from "../styles/tailwind.css?raw";
+import rawOverlayCss from "../styles/tailwind.css?raw";
 import { createEmptyScopedStatsSnapshots } from "../utils/danmakuStats";
 import controlDockSource from "./OverlayControlDock.tsx?raw";
 import historyDrawerSource from "./DanmakuHistoryDrawer.tsx?raw";
 import mockPanelSource from "./MockDanmakuPanel.tsx?raw";
 import { OverlayEditWorkspace } from "./OverlayEditWorkspace";
 import statsDrawerSource from "./DanmakuStatsDrawer.tsx?raw";
+
+const overlayCss = rawOverlayCss.replace(/\r\n/g, "\n");
 
 const DARK_OVERLAY_TOKENS: Record<string, string> = {
   "--drift-ui-overlay-control": "rgba(14, 29, 34, 0.88)",

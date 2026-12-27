@@ -1,6 +1,6 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { SendDanmakuStatus } from "../types/danmaku";
@@ -213,6 +213,33 @@ test("refreshes connected room targets when the send window opens", async () => 
   expect(select).toHaveValue("");
   await user.selectOptions(select, "6");
   expect(select).toHaveValue("6");
+});
+
+test("does not select text typed before delayed autofocus runs", async () => {
+  mockIPC((command) => {
+    if (command === "load_app_config") return configSnapshot("light", "6");
+    if (command === "get_bilibili_room_sessions") return [roomSession(6, "主播甲")];
+    if (command === "get_send_danmaku_status") return statusFor(6, "主播甲");
+    return null;
+  });
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      render(<SendDanmakuWindow />);
+    });
+    const input = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "弹幕内容",
+    });
+    input.focus();
+    fireEvent.change(input, { target: { value: "保" } });
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
+    expect(input.selectionStart).toBe(1);
+    expect(input.selectionEnd).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("clears only the removed target selection without fallback or input loss", async () => {

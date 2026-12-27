@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, expect, test, vi } from "vitest";
-import css from "../../styles/tailwind.css?raw";
-import mistTheme from "../../styles/mist-theme.css?raw";
+import rawCss from "../../styles/tailwind.css?raw";
+import rawMistTheme from "../../styles/mist-theme.css?raw";
 import {
   Button,
   FormRow,
@@ -14,6 +14,9 @@ import {
   TooltipProvider,
   Toggle,
 } from ".";
+
+const css = rawCss.replace(/\r\n/g, "\n");
+const mistTheme = rawMistTheme.replace(/\r\n/g, "\n");
 
 const DARK_THEME_TOKENS: Record<string, string> = {
   "--drift-ui-workspace": "#071014",

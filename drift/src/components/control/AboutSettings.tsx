@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import iconUrl from "/icon.png";
 import type { AppUpdateState } from "../../hooks/control/useAppUpdate";
 import type { UpdateConfig } from "../../types/config";
 import { Button, Toggle } from "../ui";
@@ -102,7 +101,7 @@ export function AboutSettings({
           <img
             alt="Drift"
             className="mb-2 size-[72px] rounded-2xl"
-            src={iconUrl}
+            src="/icon.png"
           />
           <strong className="drift-theme-transition text-base font-bold text-drift-ink">Drift</strong>
           <p className="drift-theme-transition m-0 text-[12px] text-[var(--drift-ui-muted)]">
