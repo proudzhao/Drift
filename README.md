@@ -28,12 +28,17 @@
 
 ## 下载安装
 
-| 系统 | 安装包 |
-| --- | --- |
-| Windows x64 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-windows-x64.msi) |
-| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.4/drift-1.3.4-darwin-x64.dmg) |
+**当前稳定版：[Drift v1.3.5](https://github.com/proudzhao/Drift/releases/tag/v1.3.5)** · 随附 Chrome 扩展 1.3.0
 
-Windows 任选一个安装程序运行；Mac 打开 DMG，将 Drift 拖入「应用程序」后启动。[发布说明与全部安装包](https://github.com/proudzhao/Drift/releases/tag/v1.3.4)
+| 系统 | 下载 |
+| --- | --- |
+| Windows x64 安装版 | [EXE（推荐）](https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64-setup.exe) · [MSI](https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64.msi) |
+| Windows x64 便携版 | [ZIP（免安装）](https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-windows-x64-portable.zip) |
+| macOS | [DMG（Apple 芯片）](https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-darwin-aarch64.dmg) · [DMG（Intel）](https://github.com/proudzhao/Drift/releases/download/v1.3.5/drift-1.3.5-darwin-x64.dmg) |
+
+- **Windows 安装版**：任选 EXE 或 MSI，按提示安装。
+- **Windows 便携版**：将 ZIP 完整解压到可写目录，打开 `Drift` 文件夹并运行 `drift.exe`。请保留 `portable.flag` 和随附文件。设置与记录保存在同目录的 `data` 文件夹，登录凭据仍由 Windows 凭据管理器保管。
+- **macOS**：按芯片类型下载并打开 DMG，将 Drift 拖入「应用程序」后启动。
 
 <details>
 <summary>Windows 提示「已保护你的电脑」？</summary>
@@ -58,6 +63,8 @@ xattr -dr com.apple.quarantine /Applications/drift.app
 ## 直播弹幕
 
 在「设置 → 连接 → 直播间」输入房间号，点击**连接**。无需安装扩展。常看的房间可以保存、分组和搜索；点「多选 → 连接已选房间」可同时连接最多 5 个房间。
+
+也可以在 Chrome 打开 B 站直播间，点击 [Drift 扩展](#视频弹幕)直接连接。未匹配常用房间的连接会显示在「临时连接」中，点击主播头像可打开直播间。关闭网页不会断开连接，请在 Drift 的「直播间」页断开或重试。
 
 <details>
 <summary>查看直播间列表与多房弹幕示例</summary>
@@ -93,13 +100,16 @@ xattr -dr com.apple.quarantine /Applications/drift.app
 
 ## 视频弹幕
 
-适用于 **Chrome 106+**，支持普通视频、番剧和影视。扩展随应用提供，首次加载一次即可，无需连接直播间。
+适用于 **Chrome 106+**。随附扩展可连接直播间，也能跟随普通视频、番剧和影视。观看视频无需先连接直播间。
+
+**已安装旧版扩展？** 在 Drift「设置 → 连接 → 视频弹幕」点击**更新扩展文件**，再到 `chrome://extensions/` 重新加载扩展，确认版本为 `1.3.0`。
 
 1. 启动 Drift，进入「设置 → 连接 → 视频弹幕」，点击**启用助手**。看到「已注册」和「已就绪」后点击**复制路径**。Windows 请用运行 Chrome 的同一用户启动 Drift。
 2. 打开 `chrome://extensions/`，开启**开发者模式**，点击**加载已解压的扩展程序**。在文件选择框粘贴路径（Mac 按 `⌘ ⇧ G`，Windows 点击地址栏），选择该目录。
-3. 保持 Drift 运行，在 Chrome 播放 B 站视频，点击扩展 **Drift · B 站视频弹幕** 开始跟随。再次点击或关闭标签页即可停止。
+3. 保持 Drift 运行，在 B 站页面点击扩展 **Drift · B 站视频弹幕**。
 
-**从直播间连接（Drift v1.3.5 开发版 + 扩展 1.3.0）**：打开 B 站直播间，点击同一个扩展即可发起连接。扩展显示 ✓ 表示请求已受理或房间已在连接列表，实际状态请看 Drift「直播间」页。关闭网页不会断开，也不会自动保存为常用房间。需要断开或重试时，请在 Drift 中操作。已安装旧扩展的用户请先在上述设置页点击「更新扩展文件」，再到 `chrome://extensions/` 重新加载。
+- **直播间**：显示 ✓ 表示请求已受理或房间已在连接中，实际状态以 Drift「直播间」页为准。此时会停止视频跟随，恢复直播显示。
+- **视频页**：点击开始跟随，再次点击或关闭标签页即可停止。
 
 暂停、拖动进度、切换分 P 或同页切集时，弹幕会同步调整。整页刷新后请再点一次扩展。跟随期间保留直播连接，停止后只显示新到的直播消息。
 
@@ -173,7 +183,10 @@ Drift 用系统钥匙串保存 B 站登录凭据（服务 `com.proudzhao.drift.b
 <details>
 <summary>如何检查更新？会使用第三方镜像吗？</summary>
 
-在「关于」可手动检查更新或关闭启动检查。检查和下载优先访问 GitHub，失败后尝试 GH-Proxy（`gh-proxy.org`、`gh-proxy.com`）。代理可见 IP 和公开文件路径，不会收到 B 站登录信息。Drift 仍会验证更新包签名。
+在「关于」可手动检查更新或关闭启动检查。
+
+- **安装版**：检查和下载优先访问 GitHub，失败后尝试 GH-Proxy（`gh-proxy.org`、`gh-proxy.com`）。代理可见 IP 和公开文件路径，不会收到 B 站登录信息。Drift 仍会验证更新包签名。
+- **Windows 便携版**：发现更新后手动下载新版 ZIP，不会自动运行安装程序。退出 Drift，备份并保留原有的 `data` 文件夹，再用新版压缩包中的文件更新程序。
 
 </details>
 
